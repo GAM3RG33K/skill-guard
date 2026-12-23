@@ -86,6 +86,8 @@ def build():
     if row["version"] != version:
         stop(f"SKILL.md is {version} but the newest entry in docs/releases.json is {row['version']}")
     bundle = host.bundle()
+    # Windows lists names in a different order. The manifest bytes must not depend on that.
+    bundle["integration"] = dict(sorted(bundle["integration"].items()))
     manifest = host.encoded(bundle)
     fresh = {"digest": bundle["digest"], "manifest_sha256": hashlib.sha256(manifest).hexdigest()}
     if tagged(version) and any(row[k] != v for k, v in fresh.items()):

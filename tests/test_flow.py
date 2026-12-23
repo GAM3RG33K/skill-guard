@@ -1,5 +1,6 @@
 """Exercise the published agent interface with private, disposable fixtures."""
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -229,11 +230,13 @@ class Flow(unittest.TestCase):
             ("../escape", "x"),
             ("skill.md", TEXT),
             ("oversize.txt", "x" * 1_100_000),
-            ("a\\b", "x"),
+            ("a|b", "x"),
         ]:
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
                 z.writestr("SKILL.md", TEXT)
                 z.writestr(name, value)
+            # Python on Windows cannot write a backslash name, so put it in the raw bytes.
+            archive.write_bytes(archive.read_bytes().replace(b"a|b", b"a\\b"))
             self.stage(archive, code=2)
         self.assertFalse((self.home / "escape").exists())
 
@@ -277,7 +280,7 @@ class Flow(unittest.TestCase):
     def test_edited_review_record_cannot_be_used_for_publication(self):
         c = self.stage()
         self.accept(c)
-        with sqlite3.connect(self.state / "registry.db") as db:
+        with closing(sqlite3.connect(self.state / "registry.db")) as db, db:
             db.execute(
                 "UPDATE candidates SET review=?", (json.dumps(self.report(c, verdict="block")),)
             )
@@ -295,7 +298,7 @@ class Flow(unittest.TestCase):
     def test_modified_snapshot_fails_at_publish(self):
         c = self.stage()
         self.accept(c)
-        with sqlite3.connect(self.state / "registry.db") as db:
+        with closing(sqlite3.connect(self.state / "registry.db")) as db, db:
             db.execute("UPDATE candidates SET files=replace(files,'Keep fenced','Remove fenced')")
         self.publish(c, 2)
         self.assertFalse(self.dest.exists())
