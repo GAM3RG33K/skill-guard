@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Skill Guard</title>
+  <path fill="#12120f" d="M0 0h32v32H0z"/>
+  <path fill="#fff" d="M4 3h3v26H4z"/>
+  <path fill="#ff9500" d="M7 5c7-3.5 14 3.5 22 0v18c-8 3.5-15-3.5-22 0z"/>
+  <path fill="none" stroke="#12120f" stroke-width="2.8" stroke-dasharray="0 3.5 15 99" d="M7 11c7-3.5 14 3.5 22 0"/>
+  <path fill="none" stroke="#12120f" stroke-width="2.8" stroke-dasharray="0 3.5 9 99" d="M7 17c7-3.5 14 3.5 22 0"/>
+</svg>
