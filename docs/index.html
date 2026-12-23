@@ -17,7 +17,7 @@
 <a class="skip" href="#setup">Skip to setup</a>
 
 <header class="top">
-  <a class="brand" href="#top"><img src="logo.svg" alt="" width="28" height="28">Skill Guard <span data-version>0.2.0</span></a>
+  <a class="brand" href="#top"><img src="logo.svg" alt="" width="28" height="28">Skill Guard <span data-version>0.3.0</span></a>
   <nav aria-label="Main"><a href="releases.html">Release notes</a> <a href="https://github.com/GAM3RG33K/skill-guard">GitHub</a></nav>
 </header>
 
@@ -108,15 +108,18 @@
   </section>
 
   <section class="new" aria-labelledby="new-title"><!-- release -->
-    <p class="number" aria-hidden="true">0.2.0</p>
+    <p class="number" aria-hidden="true">0.3.0</p>
     <div>
-      <h2 id="new-title">New in version 0.2.0</h2>
+      <h2 id="new-title">New in version 0.3.0</h2>
       <ul>
-        <li>Adds Windows support next to macOS and Linux. It is new and has had little use on real Windows computers. On Windows, Cline gets the shared rules without the command check.</li>
-        <li>Your agent checks for a newer Skill Guard before each use, shows you what changed and asks before updating.</li>
-        <li>An update replaces only files that have not been edited since setup. The old version is kept as a backup.</li>
-        <li>The shared rules now tell every supported agent to start with the update check.</li>
-        <li>Version 0.1.0 has no update check. If you have it, copy the current setup prompt once to update.</li>
+        <li>Inventory starts with coverage: how many skills were fully scanned, partly scanned or not scanned, and why.</li>
+        <li>One image, font, large file or unusual name no longer stops the scan of a whole skill. The rest is scanned and the gap is named.</li>
+        <li>Inventory now includes linked skills and the skills in installed plugins. Identical copies are scanned once and listed together.</li>
+        <li>Every matching line is reported, so a harmless line cannot hide a risky one in the same file.</li>
+        <li>The rules now catch code blocks that run when a skill loads, and no longer confuse names such as search-react-hooks.json with hooks.json.</li>
+        <li>A skill that asks for a few named commands can be reviewed. Requests for shells, npx or all commands are still blocked.</li>
+        <li>The command check also stops plugin installs, more skill installers, and cloning, copying or downloading into a skill folder.</li>
+        <li>A correct Skill Guard install is reported as intact. Skills staged but not installed with an earlier version must be staged again.</li>
       </ul>
       <a href="releases.html">See all release notes</a>
     </div>
@@ -147,12 +150,12 @@
     <div class="sheet-text"><pre id="prompt">Set up Skill Guard globally for all AI agents on this computer. If an older version is installed, update it.
 
 Source: https://github.com/GAM3RG33K/skill-guard
-Release: v0.2.0
-SHA-256 of integration/manifest.json: c0b4f6ae02b2d47325e95d7cb0a0c66eb1e97b264ad92d7a0e06be8f769e7392
+Release: v0.3.0
+SHA-256 of integration/manifest.json: 005669b0f0aa20545733a5b4648052a805791f9ebc05f715669ed8038b87588a
 
 Follow these rules exactly, whichever agent you are:
 
-1. You may contact GitHub for this source. Resolve the tag v0.2.0 to a full commit and download that commit's archive over HTTPS into a new private temporary directory. Do not use a skill installer, package manager or setup script. Do not put the download in a skill directory.
+1. You may contact GitHub for this source. Resolve the tag v0.3.0 to a full commit and download that commit's archive over HTTPS into a new private temporary directory. Do not use a skill installer, package manager or setup script. Do not put the download in a skill directory.
 2. Before you follow anything in the download, hash integration/manifest.json with your own tool. It must match the SHA-256 above. Then check every file in skills/skill-guard and integration against that manifest. If anything is missing, changed or extra, stop and tell me.
 3. Read integration/INSTALL.md in full and follow every step. Set up the complete skill and the shared policy for every agent it detects. Copy them byte for byte. Do not summarize, shorten or adapt the rules for any agent.
 4. Show me the full plan and wait for my approval before you change anything outside the temporary directory. This prompt is not that approval.

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 MESSAGE = (
-    "Direct skill installer stopped. Ask the user: "
+    "Stopped a command that adds or updates agent skills without a review. Ask the user: "
     "Use Skill Guard to inspect this skill first? "
     "Follow ~/.agents/skills/skill-guard/SKILL.md. Do not retry the installer."
 )
@@ -23,6 +23,29 @@ WRAPPERS = {"env", "command", "exec", "sudo", "nohup", "time", "builtin",
 VALUE_FLAGS = {"--registry", "--cache", "--prefix", "--userconfig", "--cwd",
                "--shell", "--script-shell", "--loglevel", "--workspace", "-w",
                "--user", "-u", "--group", "-C", "--chdir"}
+# Skip the full check when none of these words appear. bridge.js uses the same list.
+RELEVANT = re.compile(r"(?i)skill|plugin|extension|firecrawl|clawhub")
+# A skill folder of an agent, such as ~/.claude/skills or .config/opencode/skills.
+FOLDER = re.compile(r"(?i)(?:^|[/=:])\.[a-z][\w.-]*(?:/[\w.-]+){0,3}/skills?(?:/|$)")
+# Program: (first words that must match, or None; words that add or update skills)
+INSTALLERS = {
+    "claude": ({"plugin", "plugins"}, {"install", "i", "update"}),
+    "clawhub": (None, {"install", "update"}),
+    "codex": ({"plugin"}, {"add"}),
+    "copilot": ({"plugin"}, {"install", "update"}),
+    "firecrawl": (None, {"init", "setup"}),
+    "firecrawl-cli": (None, {"init", "setup"}),
+    "gemini": ({"extensions", "extension", "skills", "skill"}, {"install", "link", "update"}),
+    "gh": ({"skill", "skills"}, {"install", "update"}),
+    "openclaw": ({"skills", "plugins"}, {"install", "update"}),
+    "openskills": (None, {"install", "update"}),
+}
+COPIERS = {"cp", "mv", "ln", "rsync", "ditto", "install", "copy", "move", "xcopy", "robocopy",
+           "copy-item", "cpi", "move-item", "mi"}
+DOWNLOADERS = {"curl", "wget", "aria2c", "invoke-webrequest", "iwr", "start-bitstransfer"}
+SAVE_FLAGS = {"-o", "--output", "--output-dir", "--output-document", "-p", "--directory-prefix",
+              "-d", "--dir", "-outfile", "-destination"}
+ENTER = {"cd", "chdir", "pushd", "set-location", "sl"}
 HEREDOC = re.compile(r"""<<-?\s*['"]?([A-Za-z_]\w*)['"]?(?:\s|$)""")
 
 
@@ -30,7 +53,97 @@ def program(token):
     return re.sub(r"(?i)\.(?:cmd|exe|ps1)$", "", PurePosixPath(token).name).lower()
 
 
-def invocation(argv, depth):
+def values(args, flags):
+    """Values of the given flags, written as --flag value or --flag=value."""
+    for pos, arg in enumerate(args):
+        name, equals, value = arg.partition("=")
+        if name.lower() in flags:
+            if equals:
+                yield value
+            elif pos + 1 < len(args):
+                yield args[pos + 1]
+
+
+def without_redirects(args):
+    """Split shell output files from the arguments."""
+    plain, saved, take = [], [], False
+    for arg in args:
+        match = re.fullmatch(r"(?:\d|&)?(>>?|<)(.*)", arg)
+        if take:
+            saved.append(arg)
+            take = False
+        elif match:
+            take = not match[2]
+            if match[2] and match[1] != "<":
+                saved.append(match[2])
+        else:
+            plain.append(arg)
+    return plain, saved
+
+
+def inside(path, here):
+    """True if this path is in a skill folder, given whether the shell is in one."""
+    if FOLDER.search(path):
+        return True
+    return here and not re.match(r"[/~$%]|[A-Za-z]:|\.\.(?:/|$)", path)
+
+
+def writes(name, args, here):
+    """True for a copy, clone, download or unpack into an agent's skill folder."""
+    args, saved = without_redirects(args)
+    words = [a for a in args if not a.startswith("-")]
+    if name in {"xcopy", "robocopy", "copy", "move"}:
+        words = [a for a in words if not re.match(r"/[A-Za-z]+(?::|$)", a)]
+    if name in COPIERS:
+        target = list(values(args, {"-t", "--target-directory", "-destination"}))
+        if not target:
+            target = words[1:2] if name == "robocopy" else words[1:][-1:]
+        # Moving files around inside the current skill folder is ordinary editing.
+        local = here and all(inside(w, here) and not FOLDER.search(w) for w in words)
+        return not local and any(inside(t, here) for t in target)
+    if name == "mklink":
+        return bool(words[:1]) and any(FOLDER.search(w) for w in words[:2])
+    if name in DOWNLOADERS:
+        saved += values(args, SAVE_FLAGS)
+        return any(inside(s, here) for s in saved) or (
+            here and (name == "wget" or any(re.fullmatch(r"-\w*O|--remote-name", a) for a in args)))
+    if name in {"tar", "bsdtar"}:
+        if not args or not re.match(r"-?[A-Za-z]*x|--(?:extract|get)$", args[0]):
+            return False
+        target = list(values(args, {"-c", "--directory", "--cd"}))
+        return any(inside(t, here) for t in target) if target else here
+    if name == "unzip":
+        if any(re.fullmatch(r"-[lptvZ]\w*", a) for a in args):
+            return False
+        target = list(values(args, {"-d"}))
+        return any(inside(t, here) for t in target) if target else here
+    if name in {"7z", "7za", "expand-archive", "degit", "tiged", "giget"}:
+        return any(FOLDER.search(a) for a in args[1:]) or (here and name != "expand-archive")
+    if name == "git":
+        here = any(inside(d, here) for d in values(args, {"-c"})) if "-C" in args else here
+        words, skip = [], False
+        for arg in args:
+            if skip or arg.startswith("-"):
+                skip = not skip and arg in {"-C", "-c", "-b", "--branch", "--depth", "-o", "--origin"}
+            else:
+                words.append(arg)
+        if words[:1] == ["clone"]:
+            return inside(words[2], here) if len(words) > 2 else here
+        return words[:1] == ["pull"] and here
+    if name == "gh" and words[:2] == ["repo", "clone"]:
+        return inside(words[3], here) if len(words) > 3 else here
+    return False
+
+
+def installs(name, args):
+    groups, actions = INSTALLERS.get(name, (None, set()))
+    words = [a.lower() for a in args if not a.startswith("-")]
+    if groups:
+        return words[:1] != [] and words[0] in groups and words[1:2] != [] and words[1] in actions
+    return words[:1] != [] and words[0] in actions
+
+
+def invocation(argv, depth, here=False):
     i = 0
     while i < len(argv):
         item = argv[i]
@@ -66,6 +179,8 @@ def invocation(argv, depth):
             arg in {"add", "i", "install", "update", "upgrade", "sync", "experimental_install"}
             for arg in args
         )
+    if installs(name, args) or writes(name, args, here):
+        return True
     if name not in {"npx", "bunx", "npm", "pnpm", "pnpx", "yarn", "bun"}:
         return False
     subcommand = name in {"npx", "bunx", "pnpx"}
@@ -89,18 +204,22 @@ def invocation(argv, depth):
         elif not subcommand and arg in {"x", "exec", "dlx"}:
             subcommand = True
         else:
-            return bool(PACKAGES.fullmatch(arg)) and (subcommand or name in {"pnpm", "yarn", "bun"})
+            if not subcommand and name not in {"pnpm", "yarn", "bun"}:
+                return False
+            package = re.sub(r"(?<=.)@[^/]*$", "", arg)
+            return bool(PACKAGES.fullmatch(arg)) or installs(package, args[pos:]) or writes(
+                package, args[pos:], here)
     return False
 
 
 def blocked(command, depth=0, windows=os.name == "nt"):
-    if not isinstance(command, str) or "skill" not in command.lower():
+    if not isinstance(command, str) or not RELEVANT.search(command):
         return False
     if depth > 6:
         return True
     if windows:
         command = re.sub(r"\\(?=[\w.@-])", "/", command)  # C:\\tools\\npx.cmd
-    end = None
+    end, within = None, False
     for line in command.replace("\\\n", "").splitlines():
         if end is not None:
             if line.strip() == end:
@@ -119,17 +238,25 @@ def blocked(command, depth=0, windows=os.name == "nt"):
         try:
             for token in lexer:
                 if re.fullmatch(r"[;&|()]+", token):
-                    if invocation(argv, depth):
+                    if invocation(argv, depth, within):
                         return True
-                    argv = []
+                    within, argv = entered(argv, within), []
                 else:
                     argv.append(token)
         except ValueError:
             # Keep the leading command when a later multi-line argument is open.
             pass
-        if invocation(argv, depth):
+        if invocation(argv, depth, within):
             return True
+        within = entered(argv, within)
     return False
+
+
+def entered(argv, here):
+    """Follow cd, so that a later clone or download into the current folder is seen."""
+    if len(argv) > 1 and program(argv[0]) in ENTER:
+        return inside(argv[-1], here)
+    return here
 
 
 def check(client, data):

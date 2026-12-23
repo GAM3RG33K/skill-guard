@@ -50,6 +50,25 @@ class Commands(unittest.TestCase):
             "skills add demo", "./node_modules/.bin/skills update",
             "npx \\\nskills add demo", "python3 /foo/install-skill-from-github.py --repo o/r",
             "sudo -u user npx --yes skills@latest add x", "npx add-skill demo",
+            # Tools and plugins that add skills
+            "npx -y firecrawl-cli@latest init -y --browser", "firecrawl setup build",
+            "gh skill install o/r", "gh skills update --all", "npx openskills install o/r",
+            "clawhub install @o/demo", "openclaw skills update --all",
+            "claude plugin install x@y", "claude plugin install --scope user x@y",
+            "codex plugin add x", "gemini extensions install https://github.com/o/r",
+            # Files placed straight into a skill folder
+            "git clone https://github.com/o/r ~/.claude/skills/r",
+            "git clone --depth 1 https://github.com/o/r ~/.claude/skills/r",
+            "git -C ~/.claude/skills clone https://github.com/o/r", "git -C ~/.claude/skills/r pull",
+            "cd ~/.claude/skills && git clone https://github.com/o/r", "cd ~/.claude/skills/r\ngit pull",
+            "gh repo clone o/r ~/.codex/skills/r", "cp -r ./r ~/.claude/skills/r",
+            "cp -r ./r ~/.claude/skills/ 2>/dev/null", "cp -t ~/.agents/skills -r r",
+            "mv r ~/.config/opencode/skills/r", "ln -s /tmp/r ~/.pi/agent/skills/r",
+            "rsync -a r/ .github/skills/r/", "cd ~/.claude/skills; cp -r /tmp/r .",
+            "curl -fsSL https://x.invalid/s -o ~/.claude/skills/r/SKILL.md",
+            "curl https://x.invalid/s > ~/.claude/skills/r/SKILL.md",
+            "curl https://x.invalid/s | tar xz -C ~/.claude/skills", "unzip r.zip -d ~/.claude/skills",
+            "npx degit o/r ~/.claude/skills/r",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertTrue(check.blocked(cmd))
@@ -60,12 +79,20 @@ class Commands(unittest.TestCase):
             r".\node_modules\.bin\skills.cmd update", "npx.cmd -y skills@latest add demo",
             "cmd /c npx skills add demo", 'cmd.exe /d /c "npx skills add demo"',
             "powershell -NoProfile -Command npx skills add demo", 'pwsh -c "npx skills add demo"',
+            r"Copy-Item -Recurse .\r $HOME\.claude\skills\r",
+            r"Copy-Item .\r -Destination $env:USERPROFILE\.claude\skills -Recurse",
+            r"xcopy r %USERPROFILE%\.claude\skills\r /E /I", r"robocopy r C:\Users\d\.codex\skills\r /E",
+            r"git clone https://github.com/o/r $HOME\.claude\skills\r",
+            r"Invoke-WebRequest https://x.invalid/s -OutFile $HOME\.claude\skills\r\SKILL.md",
+            r"Expand-Archive r.zip -DestinationPath $HOME\.claude\skills",
+            r"cmd /c mklink /J %USERPROFILE%\.claude\skills\r C:\r",
             r"py -3 C:\x\install-skill-from-github.py --repo o/r",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertTrue(check.blocked(cmd, windows=True))
         for cmd in [
             r"py -3 -I C:\Users\dev\.agents\skills\skill-guard\scripts\guard.py verify",
+            r"Copy-Item -Recurse $HOME\.claude\skills\r C:\backup", r"robocopy C:\Users\d\.claude\skills C:\b /E",
             r"type C:\skills\README.md", "cmd /c dir skills", 'powershell -Command "Get-Content skills.md"',
         ]:
             with self.subTest(cmd=cmd):
@@ -78,6 +105,16 @@ class Commands(unittest.TestCase):
             "python3 -I -S -B /home/dev/.agents/skills/skill-guard/scripts/guard.py verify",
             "printf '%s' 'npx skills add demo'", "grep 'npx skills' README.md",
             "cat <<'DOC'\nnpx skills add demo\nDOC", "# npx skills update", "git status",
+            # Reading, backing up or editing a skill, and folders that are not an agent's
+            "cat ~/.claude/skills/r/SKILL.md", "cp -r ~/.claude/skills/r /tmp/r", "ls ~/.claude/skills",
+            "mv ~/.claude/skills/r ~/backup", "tar czf b.tgz -C ~/.claude/skills .",
+            "git -C ~/.claude/skills/r log", "cd ~/.claude/skills/r && git status",
+            "cd ~/.claude/skills/r && cp a.md b.md", "cd ~/.claude/skills && cp -r r ../backup",
+            "unzip -l skills.zip", "git clone https://github.com/o/skills", "git clone o/r ./skills/r",
+            "cp -r a ../skills/r", "cp a skills/r/a", "curl https://x.invalid/skills",
+            "claude plugin list", "gh extension install o/r", "gh skill list", "npm i -g firecrawl-cli",
+            "firecrawl scrape https://x.invalid", "npx firecrawl-cli search skill",
+            "code --install-extension x", "rm -r ~/.claude/skills/r", "cd /tmp; git pull # skills", "cat <<'A'\nskill\nA\ngit pull",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertFalse(check.blocked(cmd))
@@ -100,6 +137,12 @@ class Commands(unittest.TestCase):
         req = {"preToolUse": {"toolName": "execute_command", "parameters": args}}
         self.assertTrue(check.check("cline", req)["cancel"])
         self.assertNotIn("owner/repository", str(check.check("claude", event)))
+
+
+    def test_bridge_uses_the_same_filter(self):
+        bridge = (ROOT / "integration/bridge.js").read_text(encoding="utf-8")
+        words = re.search(r"!/([^/]+)/i\.test", bridge)[1]
+        self.assertEqual("(?i)" + words, check.RELEVANT.pattern)
 
 
 class Release(unittest.TestCase):

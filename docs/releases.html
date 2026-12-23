@@ -23,6 +23,24 @@
   </section>
   <section class="versions" aria-label="Versions">
     <!-- releases -->
+    <article id="v0.3.0">
+      <h2 class="number">0.3.0</h2>
+      <div>
+        <h3>See what was checked, and what was not</h3>
+        <p><time datetime="2026-12-23">23 December 2026</time></p>
+        <ul>
+          <li>Inventory starts with coverage: how many skills were fully scanned, partly scanned or not scanned, and why.</li>
+          <li>One image, font, large file or unusual name no longer stops the scan of a whole skill. The rest is scanned and the gap is named.</li>
+          <li>Inventory now includes linked skills and the skills in installed plugins. Identical copies are scanned once and listed together.</li>
+          <li>Every matching line is reported, so a harmless line cannot hide a risky one in the same file.</li>
+          <li>The rules now catch code blocks that run when a skill loads, and no longer confuse names such as search-react-hooks.json with hooks.json.</li>
+          <li>A skill that asks for a few named commands can be reviewed. Requests for shells, npx or all commands are still blocked.</li>
+          <li>The command check also stops plugin installs, more skill installers, and cloning, copying or downloading into a skill folder.</li>
+          <li>A correct Skill Guard install is reported as intact. Skills staged but not installed with an earlier version must be staged again.</li>
+        </ul>
+        <p class="hash">SHA-256 of integration/manifest.json<br><code>005669b0f0aa20545733a5b4648052a805791f9ebc05f715669ed8038b87588a</code></p>
+      </div>
+    </article>
     <article id="v0.2.0">
       <h2 class="number">0.2.0</h2>
       <div>

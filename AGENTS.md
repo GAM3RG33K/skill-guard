@@ -28,6 +28,8 @@ Work through every step in order. Report any step you skip. Do not commit, push,
 - [ ] Set `metadata.version` in `skills/skill-guard/SKILL.md`.
 - [ ] Add the release at the top of `docs/releases.json` with version, date, title and notes. Leave `digest` and `manifest_sha256` as empty strings. Say what changes for the user, including new network access, file access, hooks or required actions.
 - [ ] Update `README.md`, `SECURITY.md`, `integration/INSTALL.md` and the skill's `references` if behavior or limits changed.
+- [ ] If a rule in `policy.py` changed, change `VERSION` there. Check that `verify` still works with a registry from the previous release.
+- [ ] If the command check changed, try it on ordinary commands too. It must not stop reading, backing up or editing skills.
 - [ ] If a hook command or its settings changed, add the migration to `integration/host.py` and a test. Setup refuses hooks it does not recognize.
 
 ### Update the website

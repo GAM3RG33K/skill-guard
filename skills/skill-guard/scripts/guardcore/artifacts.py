@@ -15,6 +15,8 @@ FILE_LIMIT = 1_048_576
 TOTAL_LIMIT = 4 * FILE_LIMIT
 ARCHIVE_LIMIT = 16 * FILE_LIMIT
 MAX_FILES = 512
+WALK_LIMIT = 20_000
+HASH_LIMIT = 64 * FILE_LIMIT
 GH = re.compile(r"gh:([a-zA-Z0-9_-]{1,100})/([a-zA-Z0-9_][a-zA-Z0-9._-]{0,99})@([0-9a-f]{40})")
 
 
@@ -69,6 +71,15 @@ def path_check(name):
             raise Refused("Unsafe relative path")
         if part.casefold() in (".git", ".hg", ".svn"):
             raise Refused("Select a skill subtree without version-control metadata")
+
+
+def as_text(data, name):
+    try:
+        if b"\0" not in data:
+            return data.decode()
+    except UnicodeDecodeError:
+        pass
+    raise Refused(f"Only UTF-8 text files can be reviewed: {name}")
 
 
 def validate(files):
@@ -136,7 +147,7 @@ def read_folder(root, *, source_checkout=False):
                         visit(os.open(child.name, flags | os.O_DIRECTORY, dir_fd=fd), name + "/")
                         continue
                     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                        raise Refused("Links and special files are not supported")
+                        raise Refused(f"Links and special files are not supported: {name}")
                     if info.st_size > FILE_LIMIT or len(files) >= MAX_FILES:
                         raise Refused("Too many files or oversized file")
                     with os.fdopen(os.open(child.name, flags, dir_fd=fd), "rb") as stream:
@@ -148,7 +159,7 @@ def read_folder(root, *, source_checkout=False):
                     if len(data) > FILE_LIMIT or total > TOTAL_LIMIT:
                         raise Refused("Skill exceeds size limit")
                     files[name] = {
-                        "text": data.decode(),
+                        "text": as_text(data, name),
                         "executable": bool(current.st_mode & 0o111),
                     }
         finally:
@@ -187,7 +198,7 @@ def read_folder_by_path(root, *, source_checkout=False):
                 visit(path, name + "/")
                 continue
             if redirects(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise Refused("Links and special files are not supported")
+                raise Refused(f"Links and special files are not supported: {name}")
             if info.st_size > FILE_LIMIT or len(files) >= MAX_FILES:
                 raise Refused("Too many files or oversized file")
             with os.fdopen(os.open(path, flags), "rb") as stream:
@@ -199,7 +210,7 @@ def read_folder_by_path(root, *, source_checkout=False):
             if len(data) > FILE_LIMIT or total > TOTAL_LIMIT:
                 raise Refused("Skill exceeds size limit")
             files[name] = {
-                "text": data.decode(),
+                "text": as_text(data, name),
                 "executable": not WINDOWS and bool(current.st_mode & 0o111),
             }
         after = os.lstat(folder)
@@ -208,6 +219,94 @@ def read_folder_by_path(root, *, source_checkout=False):
 
     visit(os.fspath(root), "")
     return validate(files)
+
+
+def survey(root):
+    """Read an installed skill for inventory. Never refuse the whole folder for one file.
+
+    Returns the text files, the content digest and every item that was not inspected.
+    The digest equals the strict one only when nothing was left out.
+    """
+    files, rows, skipped = {}, [], []
+    total = hashed = entries = 0
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOINHERIT", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+
+    def skip(name, reason, **extra):
+        skipped.append(dict(path=name, reason=reason, **extra))
+
+    # Nearest files first and bundled packages last, so padding cannot push out SKILL.md.
+    queue, later = [(os.fspath(root), "")], []
+    while queue or later:
+        folder, prefix = queue.pop(0) if queue else later.pop(0)
+        try:
+            children = sorted(os.listdir(folder), key=lambda c: (c != "SKILL.md", c))
+        except OSError:
+            skip(prefix or ".", "unreadable")
+            continue
+        for child in children:
+            entries += 1
+            if entries > WALK_LIMIT:
+                skip(prefix or ".", "skill_limit")
+                queue, later = [], []
+                break
+            name, path = prefix + child, os.path.join(folder, child)
+            try:
+                info = os.lstat(path)
+                if redirects(info):
+                    if name != "SKILL.md":
+                        skip(name, "link")
+                        continue
+                    # Agents load this file through the link, so scan it. It stays reported as a link.
+                    path = os.path.realpath(path)
+                    info = os.lstat(path)
+                    skip(name, "link", target=path)
+                if child.casefold() in (".git", ".hg", ".svn"):
+                    skip(name, "version_control")
+                    continue
+                path_check(name)
+                if stat.S_ISDIR(info.st_mode):
+                    (later if child == "node_modules" else queue).append((path, name + "/"))
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    skip(name, "special_file")
+                    continue
+                if hashed + info.st_size > HASH_LIMIT:
+                    skip(name, "skill_limit", size=info.st_size)
+                    continue
+                with os.fdopen(os.open(path, flags), "rb") as stream:
+                    if not os.path.samestat(info, os.fstat(stream.fileno())):
+                        skip(name, "changed_while_reading")
+                        continue
+                    data = stream.read(info.st_size + 1)
+            except Refused:
+                skip(prefix or ".", "unsafe_name")
+                continue
+            except OSError:
+                skip(name, "unreadable")
+                continue
+            hashed += len(data)
+            run = not WINDOWS and bool(info.st_mode & 0o111)
+            rows.append(dict(path=name, sha256=sha(data), size=len(data), executable=run))
+            try:
+                text = as_text(data, name)
+            except Refused:
+                skip(name, "binary_file")
+                continue
+            if len(data) > FILE_LIMIT:
+                skip(name, "file_too_large")
+            elif len(files) >= MAX_FILES or total + len(data) > TOTAL_LIMIT:
+                skip(name, "skill_limit")
+            else:
+                total += len(data)
+                files[name] = {"text": text, "executable": run}
+    if not skipped:
+        try:
+            return files, manifest(files)[1], skipped
+        except Refused:
+            skip(".", "unsafe_name")
+    record = canonical([sorted(rows, key=lambda r: r["path"]), skipped])
+    return files, sha(b"skill-guard:partial:1\0" + record.encode()), skipped
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -269,7 +368,7 @@ def unpack(raw, subdir, github=False):
                 raise Refused("Duplicate or oversized archive entry")
             seen.add(rel)
             data = archive.read(member)
-            files[rel] = {"text": data.decode(), "executable": not WINDOWS and bool(mode & 0o111)}
+            files[rel] = {"text": as_text(data, rel), "executable": not WINDOWS and bool(mode & 0o111)}
     return validate(files)
 
 

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 function inspect(client, command) {
-  if (typeof command !== "string" || !/skill/i.test(command)) return;
+  if (typeof command !== "string" || !/skill|plugin|extension|firecrawl|clawhub/i.test(command)) return;
   const result = spawnSync(__PYTHON__, ["-I", "-S", "-B", __CHECK__, client], {
     input: JSON.stringify({ command }), encoding: "utf8", timeout: 4000, windowsHide: true
   });

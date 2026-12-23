@@ -47,6 +47,7 @@ def parser():
         "inventory", help="Observe existing skills without trusting them"
     )
     inventory.add_argument("--project", type=Path)
+    inventory.add_argument("--summary", action="store_true", help="Leave out findings and paths")
     inventory.add_argument("--root", type=Path, action="append", default=[])
     return p
 
@@ -70,7 +71,7 @@ def dispatch(args, reg, acquired):
     if action == "stage":
         return reg.stage(*acquired, args.intent, args.project, args.agent)
     if action == "inventory":
-        return reg.inventory(args.project, args.root)
+        return reg.inventory(args.project, args.root, args.summary)
     if action == "verify":
         return reg.verify()
     if action == "history":

@@ -14,3 +14,28 @@ prefix_rule(
     decision = "forbidden",
     justification = "Direct installer stopped. Ask to use Skill Guard first. Follow ~/.agents/skills/skill-guard/SKILL.md.",
 )
+prefix_rule(
+    pattern = ["gh", ["skill", "skills"], ["install", "update"]],
+    decision = "forbidden",
+    justification = "Direct installer stopped. Ask to use Skill Guard first. Follow ~/.agents/skills/skill-guard/SKILL.md.",
+)
+prefix_rule(
+    pattern = ["claude", ["plugin", "plugins"], ["install", "i", "update"]],
+    decision = "forbidden",
+    justification = "Direct installer stopped. Ask to use Skill Guard first. Follow ~/.agents/skills/skill-guard/SKILL.md.",
+)
+prefix_rule(
+    pattern = ["codex", "plugin", "add"],
+    decision = "forbidden",
+    justification = "Direct installer stopped. Ask to use Skill Guard first. Follow ~/.agents/skills/skill-guard/SKILL.md.",
+)
+prefix_rule(
+    pattern = [["firecrawl", "firecrawl-cli"], ["init", "setup"]],
+    decision = "forbidden",
+    justification = "Direct installer stopped. Ask to use Skill Guard first. Follow ~/.agents/skills/skill-guard/SKILL.md.",
+)
+prefix_rule(
+    pattern = [["openskills", "clawhub"], ["install", "update"]],
+    decision = "forbidden",
+    justification = "Direct installer stopped. Ask to use Skill Guard first. Follow ~/.agents/skills/skill-guard/SKILL.md.",
+)

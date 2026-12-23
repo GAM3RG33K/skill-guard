@@ -23,6 +23,17 @@ ROOTS = {
     "cursor": (".cursor/skills", ".cursor/skills"),
 }
 EXTRA = (".opencode/skill", ".opencode/skills", ".gemini/config/skills", ".config/codex/skills")
+# Installed copies of plugins and extensions. Some may be old versions or turned off.
+PLUGINS = (
+    ".claude/plugins/cache",
+    ".claude/plugins/synced",
+    ".codex/plugins",
+    ".copilot/installed-plugins",
+    ".cursor/plugins",
+    ".gemini/extensions",
+)
+CATALOGS = (".claude/plugins/marketplaces",)
+PLUGIN_ENTRIES = 50_000
 
 
 def scope(project):
@@ -49,6 +60,47 @@ def check_root(base, root):
             raise Refused("Redirected or invalid destination root")
     if redirected(base) or base.resolve(strict=True) != base:
         raise Refused("Scope root changed")
+
+
+def plugin_skills(root):
+    """Find skill folders in a plugin store. Returns them and whether the search finished."""
+    found, queue, entries = [], [(root, 0)], 0
+    while queue:
+        folder, depth = queue.pop()
+        try:
+            children = sorted(folder.iterdir())
+        except OSError:
+            return found, False
+        if folder != root and any(c.name == "SKILL.md" for c in children):
+            found.append(folder)
+            # A plugin can be one skill at its root and still have a skills folder.
+            children = [c for c in children if c.name == "skills"]
+        entries += len(children)
+        if entries > PLUGIN_ENTRIES or depth > 12:
+            return found, False
+        queue += [
+            (c, depth + 1)
+            for c in children
+            if c.name not in (".git", ".trash", "node_modules") and not redirected(c) and c.is_dir()
+        ]
+    return found, True
+
+
+def discover_plugins(base):
+    """Plugin skills, and the places that inventory could not cover."""
+    found, missed = [], []
+    for root in (base / p for p in PLUGINS):
+        if redirected(root):
+            missed.append({"path": str(root), "why": "Linked plugin folder."})
+        elif root.is_dir():
+            skills, complete = plugin_skills(root)
+            found += skills
+            if not complete:
+                missed.append({"path": str(root), "why": "Too large or partly unreadable."})
+    for root in (base / p for p in CATALOGS):
+        if root.is_dir():
+            missed.append({"path": str(root), "why": "Plugin catalog. Its plugins are not installed."})
+    return sorted(found), missed
 
 
 def discover(project=None, extra=()):

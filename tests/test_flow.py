@@ -25,7 +25,9 @@ Keep fenced code unchanged.
 INTENT = "Format selected headings offline"
 
 
-class Flow(unittest.TestCase):
+class Workflow(unittest.TestCase):
+    """Helpers that drive the command line in a temporary home."""
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -74,6 +76,20 @@ class Flow(unittest.TestCase):
             code=code,
         )
 
+    def inventory(self, *args):
+        return self.call("inventory", *(args or ("--project", self.project)))
+
+    def places(self):
+        return [p for skill in self.inventory()["skills"] for p in skill["locations"]]
+
+    def skill(self, name, *files, base=".claude/skills"):
+        """Place a skill in the home folder without Skill Guard."""
+        folder = self.home / base / name
+        for path, data in [("SKILL.md", TEXT.replace("tidy", name)), *files]:
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_bytes(data if isinstance(data, bytes) else data.encode())
+        return folder
+
     def report(self, c, **override):
         return dict(
             {
@@ -94,6 +110,8 @@ class Flow(unittest.TestCase):
     def accept(self, c):
         return self.call("review", c["id"], body=self.report(c))
 
+
+class Flow(Workflow):
     def test_quarantine_does_not_create_discoverable_skills(self):
         c = self.stage()
         self.assertEqual(c["status"], "review_required")
@@ -270,12 +288,14 @@ class Flow(unittest.TestCase):
     def test_discovery_does_not_trust_existing_skill_or_rewrite_dates(self):
         self.dest.mkdir(parents=True)
         put(self.dest / "SKILL.md", TEXT)
-        a = self.call("inventory", "--project", self.project)["skills"][0]
+        a = self.places()[0]
         self.assertEqual(a["status"], "unmanaged")
         self.assertIsNone(a["installed_at"])
-        b = self.call("inventory", "--project", self.project)["skills"][0]
+        b = self.places()[0]
         self.assertEqual(a["first_seen"], b["first_seen"])
-        self.assertEqual(self.call("verify")["results"], [])
+        result = self.call("verify")
+        self.assertEqual(result["results"], [])
+        self.assertIn("Nothing was verified", result["message"])
 
     def test_edited_review_record_cannot_be_used_for_publication(self):
         c = self.stage()
@@ -306,7 +326,7 @@ class Flow(unittest.TestCase):
     def test_observing_an_alias_records_its_target_without_copying_it(self):
         self.dest.parent.mkdir(parents=True)
         link_folder(self.dest, self.src)
-        item = self.call("inventory", "--project", self.project)["skills"][0]
+        item = self.places()[0]
         self.assertEqual(item["status"], "alias")
         self.assertEqual(item["physical"], str(self.src))
         self.assertFalse(self.call("verify")["results"])
@@ -409,7 +429,7 @@ class Flow(unittest.TestCase):
         put(path, TEXT)
         self.call("inventory", "--project", self.project)
         put(path, TEXT + "Different instructions")
-        item = self.call("inventory", "--project", self.project)["skills"][0]
+        item = self.places()[0]
         self.assertTrue(item["changed_since_last_seen"])
         self.assertIsNone(item["installed_at"])
 

@@ -2,6 +2,23 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-23",
+      "title": "See what was checked, and what was not",
+      "notes": [
+        "Inventory starts with coverage: how many skills were fully scanned, partly scanned or not scanned, and why.",
+        "One image, font, large file or unusual name no longer stops the scan of a whole skill. The rest is scanned and the gap is named.",
+        "Inventory now includes linked skills and the skills in installed plugins. Identical copies are scanned once and listed together.",
+        "Every matching line is reported, so a harmless line cannot hide a risky one in the same file.",
+        "The rules now catch code blocks that run when a skill loads, and no longer confuse names such as search-react-hooks.json with hooks.json.",
+        "A skill that asks for a few named commands can be reviewed. Requests for shells, npx or all commands are still blocked.",
+        "The command check also stops plugin installs, more skill installers, and cloning, copying or downloading into a skill folder.",
+        "A correct Skill Guard install is reported as intact. Skills staged but not installed with an earlier version must be staged again."
+      ],
+      "digest": "a7c704d63055f12da5538d6f6ddad298d0148916f146d377c246b127a93c1305",
+      "manifest_sha256": "005669b0f0aa20545733a5b4648052a805791f9ebc05f715669ed8038b87588a"
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-23",
       "title": "Windows support and updates with your approval",
