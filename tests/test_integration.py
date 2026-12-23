@@ -140,7 +140,8 @@ class Commands(unittest.TestCase):
         self.assertIsNone(check.check("codex", dict(event, tool_name="apply_patch")))
         self.assertEqual(check.check("gemini", dict(event, tool_name="run_shell_command"))["decision"], "deny")
         self.assertEqual(check.check("cursor", args)["permission"], "deny")
-        self.assertEqual(check.check("cursor-start", {})["additional_context"].encode(), POLICY)
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, "home", lambda: Path(home)):
+            self.assertEqual(check.check("cursor-start", {})["additional_context"].encode(), POLICY)
         for tool_args in (args, json.dumps(args)):
             req = {"toolName": "bash", "toolArgs": tool_args}
             self.assertEqual(check.check("copilot", req)["permissionDecision"], "deny")
@@ -202,6 +203,7 @@ class Setup(Home):
         settings = json.loads(self.settings.read_bytes())
         settings["hooks"]["PreToolUse"].pop()
         settings["hooks"].pop("PreSkillShellCommand")
+        settings["hooks"].pop("SessionStart")
         self.assertEqual(settings, self.old)
         backup = Path(result["receipt"]).parent
         self.assertEqual((backup / ".claude/settings.json").read_text(encoding="utf-8"), json.dumps(self.old))
@@ -223,7 +225,7 @@ class Setup(Home):
         # The report must match the hooks that the plan really writes.
         hooks = host.profile_files(self.home, result["policy_only"], sys.executable)
         self.assertTrue(all(new == POLICY for path, (_, new, _) in hooks.items()
-                            if path.name != "check.py"))
+                            if path.name not in {"check.py", "watch.py"}))
 
     def test_actual_local_handlers(self):
         host.apply(self.p)

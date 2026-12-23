@@ -7,7 +7,7 @@ For agents and people who change this repository. The installed skill is `skills
 | Path | Purpose |
 | --- | --- |
 | `skills/skill-guard` | The complete skill. Every byte is pinned by the manifest. |
-| `integration` | Shared policy, hooks and global setup. Every byte is pinned too. |
+| `integration` | Shared policy, hooks, the new-skill notice (`watch.py`), the check for typed commands (`terminal.*`) and global setup. Every byte is pinned too. |
 | `docs` | The website on GitHub Pages: landing page, release notes and `releases.json`. |
 | `docs/releases.json` | The release list. The website and every installed copy read it. |
 | `tools/release.py` | Builds hashes, the setup prompt and release details from the files above. |
@@ -30,6 +30,7 @@ Work through every step in order. Report any step you skip. Do not commit, push,
 - [ ] Update `README.md`, `SECURITY.md`, `integration/INSTALL.md` and the skill's `references` if behavior or limits changed.
 - [ ] If a rule in `policy.py` changed, change `VERSION` there. Check that `verify` still works with a registry from the previous release.
 - [ ] If the command check changed, try it on ordinary commands too. It must not stop reading, backing up or editing skills.
+- [ ] If a `terminal` file changed, run `tests/test_terminal.py` where zsh, bash 4, fish and PowerShell are installed. It skips a shell that is missing.
 - [ ] If a hook command or its settings changed, add the migration to `integration/host.py` and a test. Setup refuses hooks it does not recognize.
 
 ### Update the website

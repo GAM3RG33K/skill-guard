@@ -55,6 +55,18 @@ Reasons are fixed codes: `binary_file`, `file_too_large`, `skill_limit`, `link`,
 
 An `identity` finding on a skill named skill-guard means its files differ from the setup receipt. Stop using it and report it.
 
+## New skills without a review
+
+Setup adds a small check at the start of an agent session. If a skill folder appeared that Skill Guard did not install, it shows a notice once. A notice is not a finding. When the user asks to review new skills:
+
+1. Run `inventory` and look at places with `new` or the names from the notice.
+2. For each skill that matters, run `stage /path/to/skill --intent TASK` without a target, then follow the normal review. The installed copy is not changed or moved.
+3. Report the result. If a skill is blocked, tell the user where it is and let them decide whether to remove it. Never delete it yourself without a clear yes.
+
+The skill is already on the computer and an agent may have loaded it. Say so. Suggest a new session after a removal.
+
+The notice covers user skill folders and known plugin folders. It does not cover project folders, changes inside a skill that was already there, or a new version of a known plugin. `inventory` covers changes.
+
 ## Plugins and extensions
 
 Skill Guard can review the skills in a plugin but cannot install a plugin. Stage each skill folder of the pinned plugin source for review only and explain the results. The plugin's hooks, servers and commands are outside that review, so say so. If the user still wants the plugin, they run the install command themselves.

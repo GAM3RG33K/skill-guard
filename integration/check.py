@@ -496,9 +496,32 @@ def entered(argv, here):
     return here
 
 
+def session(client, home):
+    """At the start of a session, tell about skills that were added without a review."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("watch", Path(__file__).with_name("watch.py"))
+        watch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(watch)
+        person, agent = watch.notice(home) or ("", "")
+    except Exception:  # A notice must never break a session.
+        person = agent = ""
+    if client == "cursor-start":  # This text is also how Cursor gets the policy.
+        policy = Path(__file__).with_name("POLICY.md").read_text(encoding="utf-8")
+        return {"additional_context": policy + ("\n" + agent if agent else "")}
+    if not agent:
+        return None
+    if client == "copilot-start":
+        return {"additionalContext": agent}
+    if client == "pi-start":
+        return {"message": person}
+    return {"systemMessage": person,
+            "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": agent}}
+
+
 def check(client, data):
-    if client == "cursor-start":
-        return {"additional_context": Path(__file__).with_name("POLICY.md").read_text(encoding="utf-8")}
+    if client.endswith("-start"):
+        return session(client, Path.home())
     if client in {"pi", "opencode", "cursor"}:
         command = data.get("command")
     else:

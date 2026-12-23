@@ -23,6 +23,21 @@
   </section>
   <section class="versions" aria-label="Versions">
     <!-- releases -->
+    <article id="v0.4.0">
+      <h2 class="number">0.4.0</h2>
+      <div>
+        <h3>A reminder for you, not only for agents</h3>
+        <p><time datetime="2026-12-23">23 December 2026</time></p>
+        <ul>
+          <li>When an agent session starts, you see which skills were added since last time without a review. Works in Claude Code, Codex, Gemini, Copilot, Cursor and Pi.</li>
+          <li>Optional: your terminal asks before a command that you type adds a skill or plugin. You can review it first, cancel, or type “install without review”.</li>
+          <li>The terminal question is off unless you choose it during setup. It adds three marked lines to your shell’s start file. It works in zsh, bash 4 or later, fish and PowerShell.</li>
+          <li>Agents never get that question. Their command stops and they are told to ask you.</li>
+          <li>Setup adds a session start hook to those agents. It reads folder names only, contacts nothing and keeps its notes in ~/.skill-guard/seen.json. Codex may ask you to trust the new hook.</li>
+        </ul>
+        <p class="hash">SHA-256 of integration/manifest.json<br><code>c7f5ea36c30b57555e4990a193edb688bf12605b039503e3d60b43026df48b2b</code></p>
+      </div>
+    </article>
     <article id="v0.3.1">
       <h2 class="number">0.3.1</h2>
       <div>

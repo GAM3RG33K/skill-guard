@@ -39,6 +39,18 @@ PROFILES = {
 # These agents also get a shell command check. The others get the policy alone.
 CHECKED = {"claude", "cline", "codex", "copilot", "cursor", "gemini", "opencode", "pi"}
 UNCHECKED = {"cline"} if WINDOWS else set()  # No confirmed Windows hook.
+# Optional check for commands that a person types. Shell: (its file, the start file to edit)
+TERMINALS = {
+    "zsh": ("terminal.zsh", ".zshrc"),
+    "bash": ("terminal.bash", ".bashrc"),
+    "bash login": ("terminal.bash", ".bash_profile"),
+    "fish": ("terminal.fish", None),  # fish loads every file in conf.d.
+    "Windows PowerShell": ("terminal.ps1", "Documents/WindowsPowerShell/profile.ps1"),
+    "PowerShell 7": ("terminal.ps1", "Documents/PowerShell/profile.ps1"),
+}
+# Start the full check only for lines with one of these. Every shell here reads this pattern.
+WORDS = ("skill|skild|plugin|extension|firecrawl|clawd?hub|ctx7|rulesync|bmad|playbooks|agents-dev|"
+         "(axm|pi|agents) +(install|sync)")
 EXTRA = (".opencode/skill", ".gemini/config/skills", ".config/kimchi/harness/skills",
          ".astrbot/data/skills", ".posit/assistant/skills", ".snowflake/cortex/skills",
          ".tabnine/agent/skills")
@@ -194,6 +206,77 @@ def instructions(current, policy, previous=None):
     return current + (b"\n\n" if current else b"") + policy
 
 
+def scripts_allowed(name):
+    """PowerShell shows an error at every start if it may not run a profile. Then leave it out."""
+    if name == "PowerShell 7":
+        return any((Path(os.environ.get(v, "")) / "PowerShell/7/pwsh.exe").is_file()
+                   for v in ("ProgramFiles", "ProgramW6432") if os.environ.get(v))
+    import winreg
+    policy = r"SOFTWARE\Policies\Microsoft\Windows\PowerShell"
+    local = r"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell"
+    for root, key in [(winreg.HKEY_LOCAL_MACHINE, policy), (winreg.HKEY_CURRENT_USER, policy),
+                      (winreg.HKEY_CURRENT_USER, local), (winreg.HKEY_LOCAL_MACHINE, local)]:
+        try:
+            with winreg.OpenKey(root, key) as handle:
+                value = str(winreg.QueryValueEx(handle, "ExecutionPolicy")[0]).lower()
+        except OSError:
+            continue
+        if value != "undefined":
+            return value in {"remotesigned", "unrestricted", "bypass"}
+    return False
+
+
+def terminals(home):
+    """Shells of this user that can get the terminal check, and the ones that cannot."""
+    found, left = [], {}
+    for name, (_, start) in TERMINALS.items():
+        if ("PowerShell" in name) != WINDOWS:
+            continue
+        if name == "fish":
+            if (home / ".config/fish").is_dir():
+                found.append(name)
+            continue
+        if WINDOWS:
+            if not scripts_allowed(name):
+                left[name] = "It is missing, or its settings do not allow profile scripts."
+                continue
+        elif not os.path.lexists(home / start):
+            continue
+        try:
+            path = location(home, start.replace("Documents", documents(home), 1) if WINDOWS else start)
+            (read(path) or b"").decode("utf-8")
+            found.append(name)
+        except (Refused, UnicodeDecodeError):
+            left[name] = f"Skill Guard cannot safely edit {start}. It is linked, shared or not UTF-8."
+    return found, left
+
+
+def quoted(name, text):
+    if name.endswith("fish"):
+        return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    if name.endswith("ps1"):
+        return "'" + text.replace("'", "''") + "'"
+    return shlex.quote(text)
+
+
+def start_block(home, name):
+    """The marked lines for a shell's start file. They do nothing once the file is gone."""
+    file = f"{ROUTING}/{name}"
+    if name.endswith("ps1"):
+        line = f'if (Test-Path "$HOME/{file}") {{ . "$HOME/{file}" }}'
+    else:
+        line = f'if [ -r "$HOME/{file}" ]; then . "$HOME/{file}"; fi'
+    return f"# skill-guard:begin v1\n{line}\n# skill-guard:end\n".encode()
+
+
+def with_block(current, block):
+    if b"# skill-guard:" in current:
+        if current.count(b"# skill-guard:") != 2 or current.count(block) != 1:
+            raise Refused("Modified Skill Guard lines in a shell start file. Review the conflict.")
+        return current
+    return current + (b"" if not current or current.endswith(b"\n") else b"\n") + block
+
+
 def unique(pairs):
     if len(dict(pairs)) != len(pairs):
         raise Refused("Duplicate JSON key")
@@ -219,7 +302,7 @@ def configuration(existing, events, version=False):
     return encoded(doc) if changed else existing
 
 
-def profile_files(home, clients, python, prior=None):
+def profile_files(home, clients, python, prior=None, shells=()):
     policy = (HERE / "POLICY.md").read_bytes()
     checker = str(home / ROUTING / "check.py")
     writes = {}
@@ -249,6 +332,23 @@ def profile_files(home, clients, python, prior=None):
 
     put(ROUTING + "/POLICY.md", policy)
     put(ROUTING + "/check.py", (HERE / "check.py").read_bytes())
+    put(ROUTING + "/watch.py", (HERE / "watch.py").read_bytes())
+    if shells:
+        put(ROUTING + "/terminal.py", (HERE / "terminal.py").read_bytes())
+    for shell in shells:
+        name, start = TERMINALS[shell]
+        text = (HERE / name).read_text(encoding="utf-8")
+        for mark, value in [("__WORDS__", WORDS), ("__PYTHON__", python),
+                            ("__TERMINAL__", str(home / ROUTING / "terminal.py"))]:
+            text = text.replace(mark, quoted(name, value))
+        if start is None:
+            put(".config/fish/conf.d/skill-guard.fish", text.encode())
+            continue
+        if WINDOWS:
+            start = start.replace("Documents", documents(home), 1)
+        # Windows PowerShell reads a file without this mark in the local code page.
+        put(f"{ROUTING}/{name}", text.encode("utf-8-sig" if name.endswith("ps1") else "utf-8"))
+        put(start, with_block(read(location(home, start)) or b"", start_block(home, name)), merge=True)
     for client in clients:
         rel = rule_file(home, client)
         if rel:
@@ -262,9 +362,15 @@ def profile_files(home, clients, python, prior=None):
             # Started directly, so it works with or without Git Bash.
             handler = {"type": "command", "command": python,
                        "args": ["-I", "-S", "-B", checker, client], "timeout": 5}
+        begin = dict(handler, timeout=10)
+        if "args" in begin:
+            begin["args"] = [*handler["args"][:-1], client + "-start"]
+        elif cmd:
+            begin["command"] = command(client + "-start")
         if client in {"codex", "claude"}:
             events = {"PreToolUse": {"matcher": "Bash|PowerShell" if client == "claude" else "Bash",
-                                     "hooks": [handler]}}
+                                     "hooks": [handler]},
+                      "SessionStart": {"matcher": "startup|resume", "hooks": [begin]}}
             if client == "claude":
                 events["PreSkillShellCommand"] = {"hooks": [handler]}
                 config(".claude/settings.json", events)
@@ -274,7 +380,9 @@ def profile_files(home, clients, python, prior=None):
         elif client == "gemini":
             config(".gemini/settings.json", {
                 "BeforeTool": {"matcher": "^run_shell_command$", "hooks": [
-                    {**handler, "name": "skill-guard", "timeout": 5000}]}})
+                    {**handler, "name": "skill-guard", "timeout": 5000}]},
+                "SessionStart": {"hooks": [
+                    {**begin, "name": "skill-guard-start", "timeout": 10000}]}})
         elif client == "cursor":
             config(".cursor/hooks.json", {
                 "sessionStart": {"command": command("cursor-start")},
@@ -282,7 +390,9 @@ def profile_files(home, clients, python, prior=None):
         elif client == "copilot":
             config(".copilot/hooks/skill-guard.json", {"preToolUse": {
                 "type": "command", ("powershell" if WINDOWS else "bash"): cmd, "timeoutSec": 5,
-                "matcher": "^(bash|powershell|shell)$"}}, True)
+                "matcher": "^(bash|powershell|shell)$"}, "sessionStart": {
+                "type": "command", ("powershell" if WINDOWS else "bash"): begin["command"],
+                "timeoutSec": 10}}, True)
         elif client == "cline" and not WINDOWS:
             put("Documents/Cline/Hooks/PreToolUse", ("#!/bin/sh\nexec " + cmd + "\n").encode(), True)
         elif client in {"pi", "opencode"}:
@@ -294,8 +404,11 @@ def profile_files(home, clients, python, prior=None):
     return writes
 
 
-def plan(home, revision, clients=None, extra_roots=()):
-    """Preview a verified release. Return local data only. Never send the plan to a model."""
+def plan(home, revision, clients=None, extra_roots=(), terminal=False):
+    """Preview a verified release. Return local data only. Never send the plan to a model.
+
+    terminal=True adds the optional check for typed commands. An update keeps it.
+    """
     home = Path(home).absolute()
     if home.resolve() != home or not home.is_dir() or not owned(home.stat(), 0):
         raise Refused("Choose a real user-owned home")
@@ -316,7 +429,9 @@ def plan(home, revision, clients=None, extra_roots=()):
     if "codex" in clients and (home / ".codex/AGENTS.override.md").exists():
         raise Refused("Resolve the Codex AGENTS.override.md conflict first")
     prior = receipt(home)
-    writes = profile_files(home, clients, interpreter(home), prior)
+    available, left = terminals(home)
+    shells = available if terminal else [s for s in (prior or {}).get("terminal", ()) if s in available]
+    writes = profile_files(home, clients, interpreter(home), prior, shells)
     version, update_from = metadata_version(read_folder(SKILL)), None
     canonical = location(home, SHARED)
     if os.path.lexists(canonical):
@@ -345,7 +460,9 @@ def plan(home, revision, clients=None, extra_roots=()):
         aliases.append(target)
     return dict(home=home, revision=revision, version=version, update_from=update_from,
                 prior=prior, clients=clients, release=release, writes=writes,
-                canonical=canonical, aliases=aliases, extra_roots=tuple(extra_roots))
+                canonical=canonical, aliases=aliases, extra_roots=tuple(extra_roots),
+                terminal=shells, terminal_available=available, terminal_left=left,
+                terminal_wanted=terminal)
 
 
 def preview(p):
@@ -357,6 +474,8 @@ def preview(p):
                 command_check=[c for c in p["clients"] if c in CHECKED - UNCHECKED],
                 policy_only=[c for c in p["clients"] if c not in CHECKED - UNCHECKED],
                 skill_only=[str(a.parent) for a in p["aliases"] if not known & set(a.parents)],
+                terminal=p["terminal"], terminal_available=p["terminal_available"],
+                terminal_left=p["terminal_left"],
                 skill_paths=list(map(str, [p["canonical"], *p["aliases"]])),
                 changes=[str(path) for path, (old, new, _) in p["writes"].items() if old != new],
                 links=[str(path) for path in p["aliases"] if not redirected(path)],
@@ -392,7 +511,7 @@ def verify(p):
 def apply(p):
     """Apply only an explicitly authorized plan, after revalidating its input."""
     home = p["home"]
-    if p != plan(home, p["revision"], p["clients"], p["extra_roots"]):
+    if p != plan(home, p["revision"], p["clients"], p["extra_roots"], p["terminal_wanted"]):
         raise Refused("Setup inputs have changed")
     summary = preview(p)
     state = home / STATE

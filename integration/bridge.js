@@ -10,3 +10,12 @@ function inspect(client, command) {
   } catch {}
   return "Skill Guard check unavailable. Stop and inspect the global setup.";
 }
+
+function newSkills(client) {
+  const result = spawnSync(__PYTHON__, ["-I", "-S", "-B", __CHECK__, client], {
+    input: "{}", encoding: "utf8", timeout: 5000, windowsHide: true
+  });
+  try {
+    return JSON.parse(result.stdout).message;
+  } catch {}
+}

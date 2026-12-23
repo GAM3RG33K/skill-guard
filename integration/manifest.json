@@ -8,7 +8,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "ae6dc8e8c2d41bcd63ff08024315394f7b4f6f0db45fd124f0921d5418a5d1e0",
+      "sha256": "8e45538cb3a7e813a6e17b4e342053af0a7415db3c436b65cb2f959482566fe0",
       "size": 6577,
       "executable": false
     },
@@ -20,8 +20,8 @@
     },
     {
       "path": "references/operations.md",
-      "sha256": "5a3c0a1a7bdab1f997dfbd82bb7b75b8242422c44252a4b410cc75e19e196282",
-      "size": 6456,
+      "sha256": "1b637539056b2336739e2e78e577810f60dd1a3375953c3e941c780f1fd853ab",
+      "size": 7434,
       "executable": false
     },
     {
@@ -38,8 +38,8 @@
     },
     {
       "path": "references/update.md",
-      "sha256": "8d0ab243a17a9de4ce5d830c6bc13f8d40fab357949d295806ed78605cd851ff",
-      "size": 2069,
+      "sha256": "afcb9ba961bf27a577a19b7b1ba80563c5aa78ce8a238c51d3d80bb742546c48",
+      "size": 2081,
       "executable": false
     },
     {
@@ -85,15 +85,21 @@
       "executable": false
     }
   ],
-  "digest": "eb1536f7c252436998f7bc68f14c7778c5b91fdb8fb9c8e0762d5ed649a802ed",
+  "digest": "118009d595fb1a04884316bd7eeda4f27e54a6286d3e672b6802aa6d64f7ab49",
   "integration": {
-    "INSTALL.md": "f96eb4f9403cd571d2940f899cb8e487e5001b9b4cfbc6baaa30f4becbca62e9",
+    "INSTALL.md": "dbf3a42cafd0f523c822c06ce80cff30f6c69c5973b2f945d63ecfd4d77bdefb",
     "POLICY.md": "8c29a445a6a97b5184af50e2889e7b176eb764ad894abeefa0048da9f17daca3",
-    "bridge.js": "91062344a58e36d7ff91b2dd1f695c29b5d20dc3a55b9f6e1d12987aa3533d9e",
-    "check.py": "63ea4a68fc88e5835df2d8aa658091bf66ee1a948382dfb71d9f744564409381",
+    "bridge.js": "6d6db5566f1fc9db4c2d4d4d618934568fc3934fc9ae4641e6469dc1631e5cb5",
+    "check.py": "e3455b47d930cf7fa4c1bb65bb02cbfb3ab7cd681fff41d4c101d605a490a8b9",
     "codex.rules": "e1dea65b0adcc7c5ea572bb3f0133deaa06c7b9decab96b78f8a55d7789399e4",
-    "host.py": "e6a3da15c24bdd007e0389845d200002269a05da7f94be0f17bf24c2a7b3a715",
+    "host.py": "59961bca00e8bcb0346ecb3426e05d5e0570dc4e7f377d455d05b836ab60e2cf",
     "opencode.js": "b50455f37b218ea0c7dd2d75ab79e4f16cded4eab3fbe108c52cca523f59c110",
-    "pi.js": "bbcef037620620c7fc6b6f4b943d7087b58ecd9d20985e8efad5bd2d9171d640"
+    "pi.js": "1047e90593dff2854979311f855e592bd41ee43003662faa48624726853bef01",
+    "terminal.bash": "d5f847ecb2815115e50657eacfcd676a514f2afa7d91534476096d07c918aae4",
+    "terminal.fish": "fc4e077f7c9accd5050e0f9f756687bcb448c21590357909f9ca5f894e85a27d",
+    "terminal.ps1": "713344044d4a69c5dc3e0a125173b4bbca390b3e934c9e7cf4f09005c4f206c4",
+    "terminal.py": "4b83c5a42513d8fa7629a24cd43f613bcd4447d5eff14d43c47674a4c32ee160",
+    "terminal.zsh": "b4af6660c0d08019f28e9df48e1d2c757cab7f944e881a8527c8c6e4c7e3f425",
+    "watch.py": "20d795e43f6ca52f5748ccb536dc96ba248c327ad184b763d757a8ad6ccba91d"
   }
 }

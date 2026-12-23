@@ -3,7 +3,7 @@ name: skill-guard
 description: Review, quarantine, repair, install, inventory or verify AI agent skills. Use before adding third-party skills to a project, a single agent profile, or shared user roots, including requests for global or unattended installation. Use for suspicious skill updates and same-version content changes. Does not monitor the OS or enforce runtime permissions.
 license: MIT
 metadata:
-  version: "0.3.1"
+  version: "0.4.0"
 ---
 
 # Skill Guard

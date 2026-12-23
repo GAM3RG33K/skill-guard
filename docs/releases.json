@@ -2,6 +2,20 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-23",
+      "title": "A reminder for you, not only for agents",
+      "notes": [
+        "When an agent session starts, you see which skills were added since last time without a review. Works in Claude Code, Codex, Gemini, Copilot, Cursor and Pi.",
+        "Optional: your terminal asks before a command that you type adds a skill or plugin. You can review it first, cancel, or type “install without review”.",
+        "The terminal question is off unless you choose it during setup. It adds three marked lines to your shell’s start file. It works in zsh, bash 4 or later, fish and PowerShell.",
+        "Agents never get that question. Their command stops and they are told to ask you.",
+        "Setup adds a session start hook to those agents. It reads folder names only, contacts nothing and keeps its notes in ~/.skill-guard/seen.json. Codex may ask you to trust the new hook."
+      ],
+      "digest": "118009d595fb1a04884316bd7eeda4f27e54a6286d3e672b6802aa6d64f7ab49",
+      "manifest_sha256": "c7f5ea36c30b57555e4990a193edb688bf12605b039503e3d60b43026df48b2b"
+    },
+    {
       "version": "0.3.1",
       "date": "2026-12-23",
       "title": "Fewer gaps, faster inventory",
