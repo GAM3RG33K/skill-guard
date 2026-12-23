@@ -1,0 +1,4 @@
+interface:
+  display_name: "Skill Guard"
+  short_description: "Inspect and quarantine agent skills before installation"
+  default_prompt: "Use $skill-guard to review a candidate skill before it can be installed."

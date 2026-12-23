@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.skill-guard/
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
+.coverage
+.pytest_cache/
+.ruff_cache/
