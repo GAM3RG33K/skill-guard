@@ -29,6 +29,15 @@ class Site(unittest.TestCase):
                 self.assertTrue((ROOT / "docs" / item).is_file(), item)
         self.assertNotRegex(SCRIPT, r"\bfetch\(|XMLHttpRequest|sendBeacon")
 
+    def test_local_links_name_a_file(self):
+        """Folder links work on a web server but not when a page is opened from disk."""
+        for name in ("index.html", "releases.html"):
+            page = (ROOT / "docs" / name).read_text(encoding="utf-8")
+            for link in re.findall(r'href="([^"#]+)', page):
+                if not link.startswith(("https://", "data:")):
+                    with self.subTest(page=name, link=link):
+                        self.assertTrue((ROOT / "docs" / link).is_file())
+
     def test_sample_matches_demo(self):
         demo = (ROOT / "demo.py").read_text(encoding="utf-8")
         for line in re.search(r"const SAMPLE = \[(.*?)\];", SCRIPT, re.S)[1].strip().splitlines():
