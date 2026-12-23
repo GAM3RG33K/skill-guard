@@ -21,6 +21,8 @@ Skill Guard is a workflow for a cooperating agent. It has no background service,
 
 **Scope is explicit.** Conventional home and project roots cover common layouts. Inventory inspects direct skill folders. Linked roots are reported separately. Custom configurations, remote workspaces, plugins and private discovery paths may load skills outside this view. An intact result is scoped to a managed installation at check time. Replacing an existing managed release in place is outside MVP0.
 
+**Global setup is guidance plus a narrow check.** The shared policy asks each agent to use Skill Guard. An agent can ignore it. The command check matches common skill installer commands in agents that support it. It does not catch every alias, script, manual copy, download or application menu, and some agents allow a command when a hook fails or has not been trusted. Setup edits global instructions and hook settings, so review the plan first. The pinned hash shows that files match the prompt. It does not protect you if both the prompt and the repository were replaced.
+
 ## Security maintenance
 
 This repository provides no support or vulnerability triage service. If you suspect a problem, stop using the affected copy. Test any fix in your own fork with synthetic inputs and a temporary state directory. Keep real credentials, private skills, registry contents and sensitive logs out of public posts.

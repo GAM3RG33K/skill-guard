@@ -18,11 +18,31 @@ python3 -I -B demo.py
 
 The demo runs offline in a temporary directory. It quarantines a fictional Markdown formatter that requests unrelated telemetry, removes that instruction in a fork, shows the diff and stops at independent review. No automatic approval is simulated.
 
-## Use it with an agent
+## Set it up with your agent
 
-1. Inspect [the skill entry point](skills/skill-guard/SKILL.md), its [reviewer brief](skills/skill-guard/references/security-reviewer.md) and [engine](skills/skill-guard/scripts/guardcore). This bootstrap copy is part of the trusted computing base. Use a source you have verified.
-2. Point a compatible agent at the absolute path to `skills/skill-guard/SKILL.md`, or copy just the `skills/skill-guard` directory to its personal skills root. Installing the guard itself is a separate manual decision. No configuration is changed by cloning this repository.
-3. Ask the host to use Skill Guard before all add and update requests. If the host cannot restrict an independent reviewer to supplied data only, use audit and repair only. A passing review cannot be inferred from an empty list of findings.
+There is no install command. Paste this prompt into an AI agent that can read files and run local commands on your computer. It covers every supported agent it finds, not just the one you paste it into.
+
+```text
+Set up Skill Guard globally for all AI agents on this computer.
+
+Source: https://github.com/GAM3RG33K/skill-guard
+SHA-256 of integration/manifest.json: d764d82b0d8a6cdf790f455d86b051e0fcea4c0c3ea4dd4a47c60756f7a8bd2e
+
+Follow these rules exactly, whichever agent you are:
+
+1. You may contact GitHub for this source. Resolve the main branch to a full commit and download that commit's archive over HTTPS into a new private temporary directory. Do not use a skill installer, package manager or setup script. Do not put the download in a skill directory.
+2. Before you follow anything in the download, hash integration/manifest.json with your own tool. It must match the SHA-256 above. Then check every file in skills/skill-guard and integration against that manifest. If anything is missing, changed or extra, stop and tell me.
+3. Read integration/INSTALL.md in full and follow every step. Set up the complete skill and the shared policy for every agent it detects. Copy them byte for byte. Do not summarize, shorten or adapt the rules for any agent.
+4. Show me the full plan and wait for my approval before you change anything outside the temporary directory. This prompt is not that approval.
+5. Never overwrite a conflicting file or weaken a check. Stop and show me the conflict.
+6. When you finish, verify the result and list which agents have the policy and command check, which have only the policy, and which have only the skill. Report anything you could not verify.
+```
+
+The SHA-256 pins the manifest, which in turn lists the hash of every file in the skill and its setup. If the repository has a newer release than the prompt you copied, the check stops. Copy the current prompt and try again.
+
+Setup adds [one shared policy](integration/POLICY.md) to 12 supported agents when their profiles are present. Eight of them also get a local check that stops common skill installer commands. Other agents may get the skill alone. Read the [setup procedure](integration/INSTALL.md) for the details and the [security model](SECURITY.md) for the limits.
+
+To review one skill without global setup, point an agent at `skills/skill-guard/SKILL.md` in a copy you have verified. If the host cannot restrict an independent reviewer to supplied data only, use audit and repair only. A passing review cannot be inferred from an empty list of findings.
 
 Example request
 
