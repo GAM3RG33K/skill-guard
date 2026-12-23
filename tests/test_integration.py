@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from commands import ORDINARY_WORK, OTHER_WAYS, WINDOWS_WAYS
 from support import WINDOWS, link_file, put
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,6 +119,15 @@ class Commands(unittest.TestCase):
         ]:
             with self.subTest(cmd=cmd):
                 self.assertFalse(check.blocked(cmd))
+
+    def test_more_ways_to_add_skills(self):
+        for windows in (False, True):
+            for cmd in OTHER_WAYS + (WINDOWS_WAYS if windows else []):
+                with self.subTest(cmd=cmd, windows=windows):
+                    self.assertTrue(check.blocked(cmd, windows=windows))
+            for cmd in ORDINARY_WORK:
+                with self.subTest(cmd=cmd, windows=windows):
+                    self.assertFalse(check.blocked(cmd, windows=windows))
 
     def test_protocols(self):
         args = {"command": ATTEMPT}

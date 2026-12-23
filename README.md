@@ -6,7 +6,7 @@ You may fork, modify, and redistribute Skill Guard. This repository does not acc
 
 An agent skill for reviewing other skills before installation. The host handles the conversation and asks a separate restricted reviewer to evaluate intent. A local Python engine freezes the input, checks for risky behavior, keeps the history and publishes only the reviewed snapshot.
 
-**Version 0.3.0 · [Release notes](https://gam3rg33k.github.io/skill-guard/releases.html) · Cooperative hosts · Python 3.9+ on macOS, Linux or Windows (new).** The local engine uses only the Python standard library and requires no account or hosted backend. A host model review may use your existing quota and may disclose submitted code to your model provider. The engine never calls a model.
+**Version 0.3.1 · [Release notes](https://gam3rg33k.github.io/skill-guard/releases.html) · Cooperative hosts · Python 3.9+ on macOS, Linux or Windows (new).** The local engine uses only the Python standard library and requires no account or hosted backend. A host model review may use your existing quota and may disclose submitted code to your model provider. The engine never calls a model.
 
 ## Try it without installing anything
 
@@ -28,12 +28,12 @@ There is no install command. Paste this prompt into an AI agent that can read fi
 Set up Skill Guard globally for all AI agents on this computer. If an older version is installed, update it.
 
 Source: https://github.com/GAM3RG33K/skill-guard
-Release: v0.3.0
-SHA-256 of integration/manifest.json: 005669b0f0aa20545733a5b4648052a805791f9ebc05f715669ed8038b87588a
+Release: v0.3.1
+SHA-256 of integration/manifest.json: 53bb1f411e4bbf01a7537531b9c9d653d00daf74da25c477d2d8a8a481a9a23c
 
 Follow these rules exactly, whichever agent you are:
 
-1. You may contact GitHub for this source. Resolve the tag v0.3.0 to a full commit and download that commit's archive over HTTPS into a new private temporary directory. Do not use a skill installer, package manager or setup script. Do not put the download in a skill directory.
+1. You may contact GitHub for this source. Resolve the tag v0.3.1 to a full commit and download that commit's archive over HTTPS into a new private temporary directory. Do not use a skill installer, package manager or setup script. Do not put the download in a skill directory.
 2. Before you follow anything in the download, hash integration/manifest.json with your own tool. It must match the SHA-256 above. Then check every file in skills/skill-guard and integration against that manifest. If anything is missing, changed or extra, stop and tell me.
 3. Read integration/INSTALL.md in full and follow every step. Set up the complete skill and the shared policy for every agent it detects. Copy them byte for byte. Do not summarize, shorten or adapt the rules for any agent.
 4. Show me the full plan and wait for my approval before you change anything outside the temporary directory. This prompt is not that approval.
@@ -80,7 +80,7 @@ The [host protocol](skills/skill-guard/references/operations.md) lists commands,
 ```sh
 GUARD="$PWD/skills/skill-guard/scripts/guard.py"
 python3 -I -S -B "$GUARD" --help
-python3 -I -S -B "$GUARD" inventory --summary
+python3 -I -S -B "$GUARD" inventory --summary  # Run again if it says INCOMPLETE
 python3 -I -S -B "$GUARD" inventory --project "$PWD"
 python3 -I -S -B "$GUARD" verify
 python3 -I -S -B "$GUARD" history

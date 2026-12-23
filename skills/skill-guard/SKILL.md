@@ -3,7 +3,7 @@ name: skill-guard
 description: Review, quarantine, repair, install, inventory or verify AI agent skills. Use before adding third-party skills to a project, a single agent profile, or shared user roots, including requests for global or unattended installation. Use for suspicious skill updates and same-version content changes. Does not monitor the OS or enforce runtime permissions.
 license: MIT
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # Skill Guard
@@ -20,7 +20,7 @@ python3 -I -S -B <trusted-directory>/scripts/guard.py [--state <private-director
 
 On Windows, use `py -3` or the full path of a trusted Python in place of `python3`.
 
-All calls in one workflow must share the same private state. The default is ~/.skill-guard. Results are JSON. Exit 2 means stop and inspect the diagnostic or blocked receipt. Never retry with weaker settings. If this is the first command in a workflow, run the update check below before it. If a request is only an audit, omit both the target scope and agents. For inventory, verification or audit history see [operations](references/operations.md). Always give the coverage from an inventory `summary` first, including what was partly scanned, not scanned or `not_covered`. Never describe those skills as safe.
+All calls in one workflow must share the same private state. The default is ~/.skill-guard. Results are JSON. Exit 2 means stop and inspect the diagnostic or blocked receipt. Never retry with weaker settings. If this is the first command in a workflow, run the update check below before it. If a request is only an audit, omit both the target scope and agents. For inventory, verification or audit history see [operations](references/operations.md). Always give the coverage from an inventory `summary` first, including what was partly scanned, not scanned or `not_covered`. If `complete` is false, run the same command again until it is true before you report totals. Never describe those skills as safe.
 
 ## Check for an update first
 

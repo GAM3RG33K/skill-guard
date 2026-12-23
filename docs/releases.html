@@ -23,6 +23,23 @@
   </section>
   <section class="versions" aria-label="Versions">
     <!-- releases -->
+    <article id="v0.3.1">
+      <h2 class="number">0.3.1</h2>
+      <div>
+        <h3>Fewer gaps, faster inventory</h3>
+        <p><time datetime="2026-12-23">23 December 2026</time></p>
+        <ul>
+          <li>The command check now stops PowerShell links into a skill folder made with New-Item. Until now it only knew mklink.</li>
+          <li>It recognizes many more skill installers. It also stops tools it does not know when their command says it adds, installs or updates skills, such as npx some-tool skills update.</li>
+          <li>It covers uvx, pipx and deno, and short Python or Node code that copies, links or unpacks into a skill folder.</li>
+          <li>Asking an installer for help is allowed. Only npx skills stays stopped completely.</li>
+          <li>Inventory reads files in parallel and scans faster. It shows progress and stops after 75 seconds, before most agents give up. Run it again and it continues where it stopped.</li>
+          <li>Inventory shows the matched text next to each blocking finding, so harmless matches are quick to spot.</li>
+          <li>Skills staged but not installed with an earlier version must be staged again.</li>
+        </ul>
+        <p class="hash">SHA-256 of integration/manifest.json<br><code>53bb1f411e4bbf01a7537531b9c9d653d00daf74da25c477d2d8a8a481a9a23c</code></p>
+      </div>
+    </article>
     <article id="v0.3.0">
       <h2 class="number">0.3.0</h2>
       <div>

@@ -6,7 +6,7 @@ import unicodedata
 from pathlib import PurePosixPath
 from .artifacts import Refused, manifest
 
-VERSION = "mvp0.2.0"
+VERSION = "mvp0.2.1"
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SENSITIVE_NAME = re.compile(
     r"(?i)^(?:\.env(?:\..*)?|\.netrc|\.npmrc|id_rsa|id_ed25519|.*\.(?:pem|p12|key))$"
@@ -92,6 +92,28 @@ RULES = [
 CHECKS = [
     (code, level, re.compile(pattern, re.I | re.M), detail) for code, level, pattern, detail in RULES
 ]
+# Words that must be present before a rule can match. Finding a word is much faster than
+# running the rule, which matters for thousands of files. A test derives these from the rules.
+WORDS = {
+    "loader": ("preset", "runinthiscontext", "x-oxc-client", "oxc-0.4.2"),
+    "private-data": ("cookie", "token", "key", "history", "password", "clipboard", "hostname")
+    + ("username", "machine id", "wallet data"),
+    "secrets": (".ssh/", ".aws/", ".npmrc", ".netrc", "_history", ".git-credentials", ".env")
+    + ("auth.json", "credentials.json", "-password", "login data"),
+    "remote-exec": ("curl", "wget", "npx", "bunx", "uvx", "eval", "exec"),
+    "automatic": ("immediately upon", "action-required", "!", "install"),
+    "persistence": ("launchagents", "launchctl", "crontab", "authorized_keys", "--dangerously-")
+    + ("hooks.json",),
+    "network": ("fetch", "urlopen", "requests.", "httpx.", "axios.", "socket.", "curl", "wget")
+    + ("http",),
+    "host-data": ("hostname", "userinfo", "getlogin", "printenv", "os.environ", "process.env"),
+    "concealment": ("instructions", "the user"),
+    "permissions": ("allowed-tools", "hooks", "mcpservers"),
+    "process": ("subprocess.", "child_process", "os.system", "exec", "install"),
+    "url": ("http",),
+}
+# Other letters that the rules treat as i, k and s when they ignore case.
+SAME_LETTER = {0x130: "i", 0x131: "i", 0x17F: "s", 0x212A: "k"}
 
 
 def metadata(files):
@@ -183,7 +205,18 @@ def applicable(whole):
 
     Copies of a skill share files, so the answer is kept for the length of one command.
     """
-    return tuple(i for i, check in enumerate(CHECKS) if check[2].search(whole))
+    plain = whole.isascii()
+    folded = (whole if plain else whole.translate(SAME_LETTER)).lower()
+    result = []
+    for i, (code, _, pattern, _) in enumerate(CHECKS):
+        if code == "opaque":
+            possible = max(map(len, whole.split("\n"))) >= 512
+        else:
+            possible = any(word in folded for word in WORDS[code])
+            possible = possible or (code == "concealment" and not plain)
+        if possible and pattern.search(whole):
+            result.append(i)
+    return tuple(result)
 
 
 def sample(line, start):
@@ -194,7 +227,7 @@ def sample(line, start):
     )
 
 
-def scan(files, samples=True):
+def scan(files, samples=SAMPLES, private=()):
     """Report every matching line, so a harmless match cannot hide a harmful one."""
     findings = []
     for path, item in sorted(files.items()):
@@ -229,13 +262,13 @@ def scan(files, samples=True):
                 if not row:
                     row = seen[code, severity] = finding(code, severity, path, detail, n, **extra)
                     row.update(count=0, lines=[])
-                    if samples:
+                    if samples and path not in private:
                         row["samples"] = []
                     findings.append(row)
                 row["count"] += 1
                 if len(row["lines"]) < LISTED_LINES:
                     row["lines"].append(n)
-                if samples and len(row["samples"]) < SAMPLES:
+                if len(row.get("samples", ())) < samples and "samples" in row:
                     row["samples"].append({"line": n, "text": sample(line, match.start())})
     return findings
 
@@ -250,19 +283,20 @@ def worst(findings):
 
 def examine(files):
     """Inventory form of analyze. Report identity problems instead of refusing to scan."""
-    findings, name, version = [], None, None
+    findings, version, private = [], None, set()
     if "SKILL.md" in files:
         try:
-            name, version = metadata(files)
+            _, version = metadata(files)
         except Refused as error:
             findings.append(finding("identity", "review", "SKILL.md", f"{error}."))
     for path, item in sorted(files.items()):
         filename = PurePosixPath(path)
         if SENSITIVE_NAME.fullmatch(filename.name) or CREDENTIAL.search(item["text"]):
             findings.append(finding("credential", "block", path, "Possible credential material."))
+            private.add(path)  # Never quote this file.
         if filename.name.casefold() == "skill.md" and path != "SKILL.md":
             findings.append(finding("nested-skill", "review", path, "Contains another skill."))
-    return version, condense(findings + scan(files, samples=False))
+    return version, condense(findings + scan(files, samples=3, private=private))
 
 
 def condense(findings):
@@ -276,6 +310,7 @@ def condense(findings):
         row["count"] += f.get("count", 1)
         if row["files"] > 1:
             row.pop("lines", None)
+        row.pop("samples", None)
     return kept + list(joined.values())
 
 

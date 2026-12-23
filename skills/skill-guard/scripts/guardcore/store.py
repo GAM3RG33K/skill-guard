@@ -1,11 +1,16 @@
 """Private local history, immutable candidates and host review decisions."""
 
-from datetime import datetime, timezone
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 import difflib
 import json
 import os
 from pathlib import Path
 import sqlite3
+import sys
+import threading
+import time
 import uuid
 
 from .artifacts import WINDOWS, Refused, canonical, manifest, redirected, sha, survey
@@ -20,6 +25,10 @@ from .targets import (
     publish_files,
     scope,
 )
+
+
+# Saved results are valid only for the exact rules that produced them.
+RULES = sha(Path(policy.__file__).read_bytes() + b"report:2")
 
 
 def identity(base):
@@ -105,6 +114,9 @@ def open_state(path):
         CREATE TABLE IF NOT EXISTS scans(
             digest TEXT NOT NULL, rules TEXT NOT NULL, result TEXT NOT NULL,
             PRIMARY KEY(digest, rules));
+        CREATE TABLE IF NOT EXISTS unfinished(
+            scope TEXT NOT NULL, path TEXT NOT NULL, at TEXT NOT NULL, place TEXT NOT NULL,
+            digest TEXT NOT NULL, PRIMARY KEY(scope, path));
     """)
     return db
 
@@ -361,7 +373,9 @@ class Registry:
         intact = sum(r["status"] == "intact" for r in results)
         return {"results": results, "message": f"{intact} of {len(results)} managed copies are intact."}
 
-    def inventory(self, project, roots, brief=False):
+    def inventory(self, project, roots, brief=False, limit=None):
+        """Stop at the time limit and keep the progress, so that a second call can continue."""
+        begin = saved = time.monotonic()
         places = [(path, problem, "skill folder") for path, problem in discover(project, roots)]
         if project:
             missed = [{"path": "~", "why": "Only this project was checked."}]
@@ -376,19 +390,47 @@ class Registry:
             }
         )
         own = setup_digest()
-        groups, scanned, reports, broken = {}, {}, {}, []
-        for path, problem, source in places:
-            place, report = self.observe(path, problem, source, own, scanned, reports)
+        groups, reports, broken = {}, {}, []
+        key = canonical([str(project or ""), sorted(map(str, roots))])
+        done = self.unfinished(key, reports)
+        left = [p for p in places if str(p[0]) not in done]
+        ahead = ReadAhead([path for path, problem, _ in left if not problem])
+        rows, checked = [done[str(p[0])] for p in places if str(p[0]) in done], 0
+        try:
+            for path, problem, source in left:
+                clock = time.monotonic()
+                if limit is not None and checked and clock - begin >= limit:
+                    break
+                if clock - saved > 5:
+                    saved = clock
+                    self.db.commit()
+                    self.db.execute("BEGIN IMMEDIATE")
+                    print(f"Checked {len(rows)} of {len(places)} places", file=sys.stderr, flush=True)
+                place, digest, report = self.observe(path, problem, source, own, ahead, reports)
+                checked += 1
+                rows.append((place, digest, report))
+                if digest:
+                    self.db.execute(
+                        "INSERT OR REPLACE INTO unfinished VALUES(?,?,?,?,?)",
+                        (key, str(path), now(), canonical(place), digest),
+                    )
+        finally:
+            ahead.close()
+        waiting = len(places) - len(rows)
+        if not waiting:
+            self.db.execute("DELETE FROM unfinished WHERE scope=?", (key,))
+        for place, digest, report in rows:
+            path, report = Path(place["path"]), report or judge(reports[digest], digest, own)
             if place["status"] == "broken_link":
                 broken.append(str(path))
                 continue
-            key = report["digest"] or str(path)
-            if key not in groups:
+            group = digest or str(path)
+            if group not in groups:
                 fields = {k: v for k, v in report.items() if k != "reserved"}
-                groups[key] = dict(fields, name=path.name, locations=[])
-            groups[key]["locations"].append(place)
+                groups[group] = dict(fields, name=path.name, locations=[])
+            groups[group]["locations"].append(place)
         skills = sorted(groups.values(), key=lambda g: (ORDER.index(g["result"]), g["name"]))
-        result = {"summary": summarize(skills, broken), "not_covered": missed}
+        result = {"summary": summarize(skills, broken, waiting), "not_covered": missed}
         if brief:
             attention = ("blocked", "partial", "not_scanned")
             result["attention"] = [shorten(g) for g in skills if g["result"] in attention]
@@ -397,35 +439,49 @@ class Registry:
             result.update(skills=skills, broken_links=broken)
         return result
 
-    def examined(self, files, digest):
-        """Scan each content once. A changed file or changed rule gives a new key."""
-        rules = sha(Path(policy.__file__).read_bytes())
-        row = self.db.execute(
-            "SELECT result FROM scans WHERE digest=? AND rules=?", (digest, rules)
-        ).fetchone()
-        if row:
-            return json.loads(row["result"])
-        result = examine(files)
-        self.db.execute("DELETE FROM scans WHERE rules<>?", (rules,))
-        self.db.execute("INSERT INTO scans VALUES(?,?,?)", (digest, rules, canonical(result)))
-        return result
+    def unfinished(self, key, reports):
+        """Places that an interrupted run of the same inventory checked a moment ago."""
+        after = (datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat(timespec="microseconds")
+        self.db.execute("DELETE FROM unfinished WHERE at<?", (after.replace("+00:00", "Z"),))
+        done = {}
+        for row in self.db.execute("SELECT * FROM unfinished WHERE scope=?", (key,)).fetchall():
+            if row["digest"] not in reports:
+                report = self.saved(row["digest"])
+                if not report:
+                    continue
+                reports[row["digest"]] = report
+            done[row["path"]] = (json.loads(row["place"]), row["digest"], None)
+        return done
 
-    def observe(self, path, problem, source, own, scanned, reports):
+    def saved(self, digest):
+        row = self.db.execute(
+            "SELECT result FROM scans WHERE digest=? AND rules=?", (digest, RULES)
+        ).fetchone()
+        return json.loads(row["result"]) if row else None
+
+    def described(self, files, digest, skipped):
+        """Scan each content once. A changed file or changed rule gives a new key."""
+        report = self.saved(digest)
+        if not report:
+            report = describe(files, digest, skipped)
+            self.db.execute("DELETE FROM scans WHERE rules<>?", (RULES,))
+            self.db.execute("INSERT INTO scans VALUES(?,?,?)", (digest, RULES, canonical(report)))
+        return report
+
+    def observe(self, path, problem, source, own, ahead, reports):
         """Record one location. Identical content is scanned once."""
         at, physical, report = now(), None, unread(problem)
         link = self.db.execute("SELECT * FROM installed WHERE path=?", (str(path),)).fetchone()
         try:
             if not problem:
-                physical = str(path.resolve(strict=True))
+                physical, digest, content = ahead.read(path)
                 # Agents load linked skills too, so read the folder that the link names.
                 if redirected(path) or str(path) != physical:
                     problem = "alias"
-                if physical not in scanned:
-                    files, digest, skipped = survey(physical)
-                    if digest not in reports:
-                        reports[digest] = inspect(self.examined(files, digest), files, digest, skipped, own)
-                    scanned[physical] = reports[digest]
-                report = scanned[physical]
+                if digest not in reports:
+                    files, skipped = content
+                    reports[digest] = self.described(files, digest, skipped)
+                report = judge(reports[digest], digest, own)
         except (OSError, RuntimeError, ValueError):
             problem, report = "unreadable", unread("unreadable")
         digest = report["digest"]
@@ -466,7 +522,41 @@ class Registry:
             status=problem or status,
             new=not old,
             changed_since_last_seen=changed,
-        ), report
+        ), digest, report
+
+
+class ReadAhead:
+    """Read the next skill folders in the background. Reading many small files is slow,
+    above all on Windows, where security software checks each one."""
+
+    def __init__(self, paths):
+        self.stop = threading.Event()
+        self.pool = ThreadPoolExecutor(8)
+        self.paths = deque(paths)
+        self.jobs = {}
+        self.seen = {}
+
+    def read(self, path):
+        """Returns the real path, the digest and the content, which is given only once."""
+        while self.paths and len(self.jobs) < 16:
+            following = self.paths.popleft()
+            try:
+                real = str(following.resolve(strict=True))
+            except (OSError, RuntimeError):
+                continue
+            if real not in self.jobs and real not in self.seen:
+                self.jobs[real] = self.pool.submit(survey, real, self.stop.is_set)
+        real = str(path.resolve(strict=True))
+        if real in self.seen:
+            return real, self.seen[real], None
+        job = self.jobs.pop(real, None)
+        files, digest, skipped = job.result() if job else survey(real)
+        self.seen[real] = digest
+        return real, digest, (files, skipped)
+
+    def close(self):
+        self.stop.set()
+        self.pool.shutdown()
 
 
 ORDER = ("blocked", "partial", "not_scanned", "review", "no_findings", "skill_guard")
@@ -484,32 +574,18 @@ def unread(reason):
     )
 
 
-def inspect(examined, files, digest, skipped, own):
+def describe(files, digest, skipped):
     """Describe one distinct skill. Left-out files can never look like a clean result."""
-    version, findings = examined
-    text = files.get("SKILL.md", {}).get("text", "")
-    reserved = "\nname: skill-guard\n" in "\n" + text.replace("\r\n", "\n")[:4096]
-    if own and digest == own:
-        result, findings = "skill_guard", []
+    version, findings = examine(files)
+    text = files.get("SKILL.md", {}).get("text", "").replace("\r\n", "\n")[:4096]
+    if not files:
+        result = "not_scanned"
+    elif skipped:
+        result = "partial"
+    elif not findings:
+        result = "no_findings"
     else:
-        if reserved:
-            findings.insert(
-                0,
-                finding(
-                    "identity",
-                    "block",
-                    "SKILL.md",
-                    "Uses the name of Skill Guard but does not match the files from its setup.",
-                ),
-            )
-        if not files:
-            result = "not_scanned"
-        elif skipped:
-            result = "partial"
-        elif not findings:
-            result = "no_findings"
-        else:
-            result = "blocked" if worst(findings) == "blocked" else "review"
+        result = "blocked" if worst(findings) == "blocked" else "review"
     reasons = {}
     for item in skipped:
         reasons[item["reason"]] = reasons.get(item["reason"], 0) + 1
@@ -520,11 +596,23 @@ def inspect(examined, files, digest, skipped, own):
         reasons=reasons,
         not_inspected=skipped[:20],
         findings=findings,
-        reserved=reserved,
+        reserved="\nname: skill-guard\n" in "\n" + text,
     )
 
 
-def summarize(skills, broken):
+def judge(report, digest, own):
+    """Recognize Skill Guard itself, and anything else that uses its name."""
+    if own and digest == own:
+        return dict(report, result="skill_guard", findings=[])
+    if not report["reserved"]:
+        return report
+    detail = "Uses the name of Skill Guard but does not match the files from its setup."
+    findings = [finding("identity", "block", "SKILL.md", detail), *report["findings"]]
+    result = report["result"] if report["result"] in ("partial", "not_scanned") else "blocked"
+    return dict(report, result=result, findings=findings)
+
+
+def summarize(skills, broken, waiting):
     """Coverage first, so that a skill nobody checked cannot be mistaken for a safe one."""
     count = {name: sum(g["result"] == name for g in skills) for name in ORDER}
     places = [p for g in skills for p in g["locations"]]
@@ -546,8 +634,15 @@ def summarize(skills, broken):
         f" {count['not_scanned']} not scanned."
         " Findings are pattern matches, not verdicts. Partly scanned or not scanned never means safe."
     )
+    if waiting:
+        message = (
+            f"INCOMPLETE: {waiting} places are not checked yet. Run the same command again to"
+            f" continue. So far: {message}"
+        )
     return dict(
         message=message,
+        complete=not waiting,
+        places_left=waiting,
         different_skills=total,
         places=len(places) - len(own),
         fully_scanned=full,

@@ -64,25 +64,28 @@ def check_root(base, root):
 
 def plugin_skills(root):
     """Find skill folders in a plugin store. Returns them and whether the search finished."""
-    found, queue, entries = [], [(root, 0)], 0
+    found, queue, entries = [], [(str(root), 0)], 0
     while queue:
         folder, depth = queue.pop()
         try:
-            children = sorted(folder.iterdir())
+            with os.scandir(folder) as listing:
+                children = sorted(listing, key=lambda c: c.name)
+            if depth and any(c.name == "SKILL.md" for c in children):
+                found.append(Path(folder))
+                # A plugin can be one skill at its root and still have a skills folder.
+                children = [c for c in children if c.name == "skills"]
+            entries += len(children)
+            if entries > PLUGIN_ENTRIES or depth > 12:
+                return found, False
+            queue += [
+                (c.path, depth + 1)
+                for c in children
+                if c.name not in (".git", ".trash", "node_modules")
+                and c.is_dir(follow_symlinks=False)
+                and not redirected(c.path)
+            ]
         except OSError:
             return found, False
-        if folder != root and any(c.name == "SKILL.md" for c in children):
-            found.append(folder)
-            # A plugin can be one skill at its root and still have a skills folder.
-            children = [c for c in children if c.name == "skills"]
-        entries += len(children)
-        if entries > PLUGIN_ENTRIES or depth > 12:
-            return found, False
-        queue += [
-            (c, depth + 1)
-            for c in children
-            if c.name not in (".git", ".trash", "node_modules") and not redirected(c) and c.is_dir()
-        ]
     return found, True
 
 

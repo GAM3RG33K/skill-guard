@@ -19,33 +19,85 @@ PACKAGES = re.compile(
     r"https://github\.com/(?:vercel-labs|vercel)/skills(?:\.git)?)(?:[@#].*)?"
 )
 WRAPPERS = {"env", "command", "exec", "sudo", "nohup", "time", "builtin",
-            "corepack", "if", "then", "else", "elif", "do", "while", "until", "!", "{"}
+            "corepack", "if", "then", "else", "elif", "do", "while", "until", "!", "{", "}",
+            "wsl", "start", "%", "foreach-object", "foreach", "try", "catch", "finally"}
 VALUE_FLAGS = {"--registry", "--cache", "--prefix", "--userconfig", "--cwd",
                "--shell", "--script-shell", "--loglevel", "--workspace", "-w",
                "--user", "-u", "--group", "-C", "--chdir"}
 # Skip the full check when none of these words appear. bridge.js uses the same list.
-RELEVANT = re.compile(r"(?i)skill|plugin|extension|firecrawl|clawhub")
+RELEVANT = re.compile(
+    r"(?i)skill|skild|plugin|extension|firecrawl|clawd?hub|ctx7|rulesync|bmad|playbooks|"
+    r"\b(?:axm|pi|agents)\s+(?:install|sync)|agents-dev")
 # A skill folder of an agent, such as ~/.claude/skills or .config/opencode/skills.
 FOLDER = re.compile(r"(?i)(?:^|[/=:])\.[a-z][\w.-]*(?:/[\w.-]+){0,3}/skills?(?:/|$)")
 # Program: (first words that must match, or None; words that add or update skills)
 INSTALLERS = {
+    "@agents-dev/cli": (None, {"sync"}),
+    "agents": (None, {"sync"}),
+    "axm": (None, {"install"}),
+    "bmad-method": (None, {"install", "update", ""}),
     "claude": ({"plugin", "plugins"}, {"install", "i", "update"}),
-    "clawhub": (None, {"install", "update"}),
+    "claude-plugins": (None, {"install"}),
+    "clawdhub": (None, {"install", "update", "sync"}),
+    "clawhub": (None, {"install", "update", "sync"}),
     "codex": ({"plugin"}, {"add"}),
     "copilot": ({"plugin"}, {"install", "update"}),
+    "ctx7": (None, {"setup"}),
     "firecrawl": (None, {"init", "setup"}),
     "firecrawl-cli": (None, {"init", "setup"}),
     "gemini": ({"extensions", "extension", "skills", "skill"}, {"install", "link", "update"}),
     "gh": ({"skill", "skills"}, {"install", "update"}),
     "openclaw": ({"skills", "plugins"}, {"install", "update"}),
-    "openskills": (None, {"install", "update"}),
+    "pi": (None, {"install"}),
+    "rulesync": (None, {"fetch", "install"}),
+    "skild": (None, {"install", "add", "update", "sync"}),
+}
+# Tools that are not in the list still say what they do, as in: some-tool skills update
+SKILL = re.compile(r"(?:agent-|claude-)?skills?")
+ADDING = {"add", "install", "i", "sync", "update", "upgrade", "import", "link", "get", "setup",
+          "fetch", "pull"}
+JOINED = re.compile(r"(?:agent-)?skills?[:-](?:add|install|sync|update|upgrade|setup)|"
+                    r"(?:add|install|sync|update|upgrade|setup)[:-](?:agent-)?skills?")
+READING = {"list", "ls", "search", "find", "info", "show", "view", "help", "validate", "lint",
+           "check", "version", "create", "new", "doctor", "test"}
+# Programs where these words are ordinary file, package or target names, as in: git add skills
+ORDINARY = {
+    "ag", "apk", "apt", "apt-get", "awk", "brew", "cargo", "cat", "choco", "composer", "conda",
+    "diff", "dir", "dnf", "docker", "du", "echo", "find", "gem", "get-childitem", "get-content",
+    "git", "go", "grep", "head", "just", "kubectl", "ls", "make", "mkdir", "pacman", "pip", "pip3",
+    "poetry", "printf", "rg", "rm", "rmdir", "scoop", "sed", "sort", "stat", "tail", "task",
+    "test", "touch", "tree", "type", "uv", "wc", "winget", "write-host", "write-output", "yum",
 }
 COPIERS = {"cp", "mv", "ln", "rsync", "ditto", "install", "copy", "move", "xcopy", "robocopy",
            "copy-item", "cpi", "move-item", "mi"}
-DOWNLOADERS = {"curl", "wget", "aria2c", "invoke-webrequest", "iwr", "start-bitstransfer"}
+DOWNLOADERS = {"curl", "wget", "aria2c", "invoke-webrequest", "iwr", "invoke-restmethod", "irm",
+               "start-bitstransfer"}
 SAVE_FLAGS = {"-o", "--output", "--output-dir", "--output-document", "-p", "--directory-prefix",
               "-d", "--dir", "-outfile", "-destination"}
+RUNNERS = {"npx", "bunx", "npm", "pnpm", "pnpx", "yarn", "bun"}
 ENTER = {"cd", "chdir", "pushd", "set-location", "sl"}
+LINKS = {"junction", "symboliclink", "hardlink"}
+UV_FLAGS = {"--from", "--with", "--with-editable", "--with-requirements", "--python", "-p", "--index",
+            "--index-url", "--extra-index-url", "--default-index", "--spec", "--pip-args", "--project",
+            "--directory", "--group", "--extra", "--env-file"}
+# Code given to an interpreter on the command line or as a here-document.
+CODE_NAME = r"(?:^|[\s;&|(/\"'])(?:python[\d.]*|py|node|nodejs|bun|deno|ruby)(?:\.exe)?[\"']?"
+CODE = re.compile(r"(?i)" + CODE_NAME + r"(?:\s+[^\s\"';|&]+)*?\s+(?:-\w*[cep]|--eval|--print|eval)\s*([\"'])")
+CODE_INPUT = re.compile(r"(?i)" + CODE_NAME + r"(?:\s+-\S*)*\s*<<")
+SHELL_INPUT = re.compile(r"(?:^|[\s;&|(/])(?:ba|z|da)?sh(?:\s+-\S*)*\s*<<")
+PLACES = re.compile(
+    r"(?i)\b(copytree|copy2?|copyfile|move|rename|os\.replace|symlink|symlink_to|hardlink_to|"
+    r"extractall|unpack_archive|urlretrieve|cp|cpSync|copyFile(?:Sync)?|symlinkSync|renameSync|"
+    r"ExtractToDirectory|DownloadFile|CreateSymbolicLink)\s*\(")
+RUNS = re.compile(
+    r"\b(?:run|call|check_call|check_output|Popen|popen|system|exec|execSync|spawn|spawnSync|"
+    r"execFile|execFileSync|execa)\s*\(")
+DOTNET = re.compile(r"(?i)::(?:ExtractToDirectory|CreateSymbolicLink|Copy|Move)\s*\(|\.DownloadFile\s*\(")
+STRING = re.compile(r"\"((?:[^\"\\]|\\.)*)\"|'((?:[^'\\]|\\.)*)'|\x60([^\x60]*)\x60")
+ASSIGN = re.compile(r"(?m)(?:^|[;{(]|\b(?:const|let|var)\s)\s*([A-Za-z_]\w*)\s*=\s*([^=;\n][^;\n]*)")
+SHELL_ASSIGN = re.compile(
+    r"(?m)(?:^|[;&|]|\bexport\s)\s*(?:\$(?:env:)?([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*)=)"
+    r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)")
 HEREDOC = re.compile(r"""<<-?\s*['"]?([A-Za-z_]\w*)['"]?(?:\s|$)""")
 
 
@@ -54,9 +106,9 @@ def program(token):
 
 
 def values(args, flags):
-    """Values of the given flags, written as --flag value or --flag=value."""
+    """Values of the given flags, written as --flag value, --flag=value or -Flag:value."""
     for pos, arg in enumerate(args):
-        name, equals, value = arg.partition("=")
+        name, equals, value = re.fullmatch(r"(?s)(-[^=:]*)([=:]?)(.*)|.*", arg).groups("")
         if name.lower() in flags:
             if equals:
                 yield value
@@ -88,6 +140,25 @@ def inside(path, here):
     return here and not re.match(r"[/~$%]|[A-Za-z]:|\.\.(?:/|$)", path)
 
 
+def same_skill(source, target):
+    """True when both paths are in one skill, which is ordinary editing."""
+    found = [re.match(r"(?i)(.*/skills?/[^/]+)/", p) for p in (source, target)]
+    return all(found) and found[0][1] == found[1][1]
+
+
+def new_link(args, here):
+    """PowerShell: New-Item -ItemType Junction -Path <link> -Target <folder>"""
+    if not any(re.split("[:=]", a)[-1].lower() in LINKS for a in args):
+        return False
+    source = {"-target", "-value"}
+    places = list(values(args, {"-path", "-literalpath"}))
+    skip = {*values(args, source), *values(args, {"-itemtype", "-type"})}
+    words = [a for a in args if not a.startswith("-") and a not in skip]
+    if any(FOLDER.search(w) for w in places + words):
+        return True
+    return here and all(inside(p, here) for p in places)
+
+
 def writes(name, args, here):
     """True for a copy, clone, download or unpack into an agent's skill folder."""
     args, saved = without_redirects(args)
@@ -100,7 +171,10 @@ def writes(name, args, here):
             target = words[1:2] if name == "robocopy" else words[1:][-1:]
         # Moving files around inside the current skill folder is ordinary editing.
         local = here and all(inside(w, here) and not FOLDER.search(w) for w in words)
-        return not local and any(inside(t, here) for t in target)
+        one = len(words) == 2 and same_skill(*words)
+        return not local and not one and any(inside(t, here) for t in target)
+    if name in {"new-item", "ni"}:
+        return new_link(args, here)
     if name == "mklink":
         return bool(words[:1]) and any(FOLDER.search(w) for w in words[:2])
     if name in DOWNLOADERS:
@@ -129,28 +203,58 @@ def writes(name, args, here):
                 words.append(arg)
         if words[:1] == ["clone"]:
             return inside(words[2], here) if len(words) > 2 else here
+        if words[:2] == ["submodule", "add"]:
+            return inside(words[3], here) if len(words) > 3 else here
+        if words[:2] == ["subtree", "add"]:
+            return any(inside(p, here) for p in [*values(args, {"--prefix", "-p"})])
         return words[:1] == ["pull"] and here
     if name == "gh" and words[:2] == ["repo", "clone"]:
         return inside(words[3], here) if len(words) > 3 else here
     return False
 
 
-def installs(name, args):
-    groups, actions = INSTALLERS.get(name, (None, set()))
+def installs(name, args, package=False):
+    """True when a tool adds or updates skills. A request for help is allowed."""
     words = [a.lower() for a in args if not a.startswith("-")]
-    if groups:
-        return words[:1] != [] and words[0] in groups and words[1:2] != [] and words[1] in actions
-    return words[:1] != [] and words[0] in actions
+    if any(a in {"--help", "-h", "--version"} for a in args) or words[:1] == ["help"]:
+        return False
+    short = name.rsplit("/", 1)[-1] if package else name
+    first, second = (words + ["", ""])[:2]
+    groups, actions = INSTALLERS.get(name) or INSTALLERS.get(short) or (None, set())
+    if groups and first in groups and second in actions or not groups and first in actions:
+        return True
+    if short in ORDINARY or not re.fullmatch(r"[\w@-]+", short):
+        return False
+    for one, two in zip(words[:2], words[1:3]):
+        if SKILL.fullmatch(one) and two in ADDING or one in ADDING and SKILL.fullmatch(two):
+            return True
+    if JOINED.fullmatch(first) or JOINED.fullmatch(short):
+        return True
+    if "skill" in short and first in ADDING:
+        return True
+    # A package such as @owner/skills usually installs its skills right away.
+    maker = re.match(r"(?:create|new|init)-", short)
+    return package and not maker and bool(re.search(r"(?:^|-)skills?$", short)) and first not in READING
+
+
+def from_package(package, args, depth, here):
+    """True when a downloaded package, run by npx or a similar tool, adds skills."""
+    if PACKAGES.fullmatch(package):
+        return True
+    package = re.sub(r"(?<=.)@[^/]*$", "", package).lower()
+    return installs(package, args, True) or writes(package, args, here)
 
 
 def invocation(argv, depth, here=False):
+    while argv[-1:] == ["}"]:
+        argv = argv[:-1]
     i = 0
     while i < len(argv):
         item = argv[i]
         if re.match(r"^[A-Za-z_]\w*=", item) or program(item) in WRAPPERS:
             i += 1
-        elif item.startswith("-"):
-            i += 2 if item in VALUE_FLAGS else 1
+        elif item.startswith("-") or re.fullmatch(r"/[A-Za-z]+", item) and i and argv[i - 1][:1] != "-":
+            i += 2 if item in VALUE_FLAGS or item in {"-d", "--distribution"} else 1
         else:
             break
     if i >= len(argv):
@@ -167,7 +271,9 @@ def invocation(argv, depth, here=False):
             if re.fullmatch(r"-[a-zA-Z]*c", arg):
                 return blocked(args[pos + 1], depth + 1)
         return False
-    if name == "eval":
+    if name in {"start-process", "saps"}:
+        return blocked(" ".join(a for a in args if not a.startswith("-")), depth + 1)
+    if name in {"eval", "invoke-expression", "iex"}:
         return blocked(" ".join(args), depth + 1)
     if name == "install-skill-from-github.py":
         return True
@@ -179,9 +285,13 @@ def invocation(argv, depth, here=False):
             arg in {"add", "i", "install", "update", "upgrade", "sync", "experimental_install"}
             for arg in args
         )
-    if installs(name, args) or writes(name, args, here):
+    if writes(name, args, here):
         return True
-    if name not in {"npx", "bunx", "npm", "pnpm", "pnpx", "yarn", "bun"}:
+    if name in {"uvx", "pipx", "uv", "deno"}:
+        return other_runner(name, args, depth, here)
+    if name not in RUNNERS and installs(name, args):
+        return True
+    if name not in RUNNERS:
         return False
     subcommand = name in {"npx", "bunx", "pnpx"}
     pos = 0
@@ -206,10 +316,127 @@ def invocation(argv, depth, here=False):
         else:
             if not subcommand and name not in {"pnpm", "yarn", "bun"}:
                 return False
-            package = re.sub(r"(?<=.)@[^/]*$", "", arg)
-            return bool(PACKAGES.fullmatch(arg)) or installs(package, args[pos:]) or writes(
-                package, args[pos:], here)
+            if not subcommand:  # A script of this project, or a program that it already has
+                if arg == "run" or JOINED.fullmatch(arg):
+                    return False
+                return bool(PACKAGES.fullmatch(arg)) or installs(arg, args[pos:]) or writes(
+                    arg, args[pos:], here)
+            return from_package(arg, args[pos:], depth, here)
     return False
+
+
+def other_runner(name, args, depth, here):
+    """uvx, uv tool run, uv run, pipx run and deno run"""
+    pos, words = 0, []
+    if name != "uvx":
+        need = {"uv": (["tool", "run"], ["run"]), "pipx": (["run"],), "deno": (["run"],)}[name]
+        for start in need:
+            if args[:len(start)] == start:
+                pos, words = len(start), start
+                break
+        else:
+            return False
+    while pos < len(args) and args[pos].startswith("-"):
+        flag = args[pos]
+        if flag.startswith(("--from=", "--spec=")) and PACKAGES.fullmatch(flag.split("=", 1)[1]):
+            return True
+        if flag in {"--from", "--spec"} and PACKAGES.fullmatch("".join(args[pos + 1:pos + 2])):
+            return True
+        pos += 2 if name != "deno" and flag in UV_FLAGS else 1
+    if pos >= len(args):
+        return False
+    if name == "uv" and words == ["run"]:
+        return invocation(args[pos:], depth, here)
+    if name == "deno" and not args[pos].startswith("npm:"):
+        return False
+    return from_package(re.sub(r"^npm:/?", "", args[pos]), args[pos + 1:], depth, here)
+
+
+def call_arguments(code, start):
+    """Split the arguments of a call. Quotes and nested brackets are kept whole."""
+    code = code[:start + 2000]
+    parts, level, pos, begin = [], 0, start, start
+    while pos < len(code):
+        char = code[pos]
+        text = STRING.match(code, pos)
+        if text:
+            pos = text.end()
+            continue
+        if char in "([{":
+            level += 1
+        elif char in ")]}":
+            if not level:
+                break
+            level -= 1
+        elif char == "," and not level:
+            parts.append(code[begin:pos])
+            begin = pos + 1
+        pos += 1
+    return [p for p in parts + [code[begin:pos]] if p.strip()]
+
+
+def literals(text):
+    return [m[1] or m[2] or m[3] or "" for m in STRING.finditer(text)]
+
+
+def code_installs(code, depth):
+    """True when code for another interpreter puts files into a skill folder or runs an installer."""
+    names = {}
+    for match in ASSIGN.finditer(code):
+        names.setdefault(match[1], match[2])
+
+    def full(text):
+        for _ in range(3):
+            text = re.sub(r"(?<![\w.\"'])[A-Za-z_]\w*(?!\w|\s*\(|\s*=[^=]|[\"'])",
+                          lambda m: names.get(m[0], m[0]), text[:4000])
+        return text
+
+    def place(text):
+        path = re.sub(r"[\\/]+", "/", "/".join(literals(full(text))))
+        return path if FOLDER.search(path) else ""
+
+    for call in PLACES.finditer(code):
+        name, args = call[1].lower(), call_arguments(code, call.end())
+        named = [a.split("=", 1)[1] for a in args if re.match(r"\s*(?:dst|path|extract_dir|filename)\s*=", a)]
+        if name in {"symlink_to", "hardlink_to"}:
+            line = code[:call.start()].rsplit("\n", 1)[-1]
+            source, target = "", re.split(r";|:\s", line)[-1]
+        elif name == "createsymboliclink":
+            source, target = "", "".join(args[:1])
+        else:
+            source, target = (args[0], args[1]) if len(args) > 1 else ("", "".join(args[:1]))
+        target = named[0] if named else target
+        if place(target) and not same_skill(place(source), place(target)):
+            return True
+    for call in RUNS.finditer(code):
+        words = literals(full(" ".join(call_arguments(code, call.end())[:2])))
+        if words and (blocked(words[0], depth + 1) or blocked(shlex.join(words), depth + 1)):
+            return True
+    return False
+
+
+def inline_code(command, depth):
+    command = re.sub(r"(?ms)<<-?\s*['\"]?([A-Za-z_]\w*)['\"]?([^\n]*)\n.*?^\s*\1$", r"\2", command)
+    for match in CODE.finditer(command):
+        quote, pos = match[1], match.end()
+        while pos < len(command) and command[pos] != quote:
+            pos += 2 if quote == '"' and command[pos] == "\\" else 1
+        code = command[match.end():pos]
+        if code_installs(re.sub(r"\\([\"$\x60])", r"\1", code) if quote == '"' else code, depth):
+            return True
+    return bool(DOTNET.search(command)) and code_installs(command, depth)
+
+
+def with_values(command):
+    """Fill in variables that hold a skill folder, and join the parts of Join-Path."""
+    command = re.sub(r"(?i)\(\s*Join-Path\s+[\"']?([^\s\"'()]+)[\"']?\s+[\"']?([^\s\"'()]+)[\"']?\s*\)",
+                     lambda m: m[1] + "/" + m[2], command)
+    for match in SHELL_ASSIGN.finditer(command):
+        name, value = match[1] or match[2], match[3].strip("\"'")
+        if FOLDER.search(value.replace("\\", "/")):
+            command = re.sub(r"(?i)\$(?:env:)?(?:" + name + r"\b|\{" + name + r"\})(?!\s*=)",
+                             lambda _: value, command)
+    return command
 
 
 def blocked(command, depth=0, windows=os.name == "nt"):
@@ -219,15 +446,25 @@ def blocked(command, depth=0, windows=os.name == "nt"):
         return True
     if windows:
         command = re.sub(r"\\(?=[\w.@-])", "/", command)  # C:\\tools\\npx.cmd
-    end, within = None, False
+        command = command.replace("\x60\r\n", " ").replace("\x60\n", " ")
+    command = with_values(command)
+    if not depth and inline_code(command, depth):
+        return True
+    end, within, body, reader = None, False, [], None
     for line in command.replace("\\\n", "").splitlines():
         if end is not None:
-            if line.strip() == end:
-                end = None
+            if line.strip() != end:
+                body.append(line)
+                continue
+            if reader and reader("\n".join(body), depth + 1):
+                return True
+            end = None
             continue
         here = HEREDOC.search(line)
         if here and not line.lstrip().startswith("#"):
-            end = here[1]
+            end, body = here[1], []
+            reader = code_installs if CODE_INPUT.search(line) else (
+                blocked if SHELL_INPUT.search(line) else None)
         # Handle common substitutions as well as a directly invoked shell.
         for inner in re.finditer(r"\$\(([^()]*)\)|\x60([^\x60]+)\x60", line):
             if blocked(inner[1] or inner[2], depth + 1):

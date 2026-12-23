@@ -2,6 +2,22 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-23",
+      "title": "Fewer gaps, faster inventory",
+      "notes": [
+        "The command check now stops PowerShell links into a skill folder made with New-Item. Until now it only knew mklink.",
+        "It recognizes many more skill installers. It also stops tools it does not know when their command says it adds, installs or updates skills, such as npx some-tool skills update.",
+        "It covers uvx, pipx and deno, and short Python or Node code that copies, links or unpacks into a skill folder.",
+        "Asking an installer for help is allowed. Only npx skills stays stopped completely.",
+        "Inventory reads files in parallel and scans faster. It shows progress and stops after 75 seconds, before most agents give up. Run it again and it continues where it stopped.",
+        "Inventory shows the matched text next to each blocking finding, so harmless matches are quick to spot.",
+        "Skills staged but not installed with an earlier version must be staged again."
+      ],
+      "digest": "eb1536f7c252436998f7bc68f14c7778c5b91fdb8fb9c8e0762d5ed649a802ed",
+      "manifest_sha256": "53bb1f411e4bbf01a7537531b9c9d653d00daf74da25c477d2d8a8a481a9a23c"
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-23",
       "title": "See what was checked, and what was not",

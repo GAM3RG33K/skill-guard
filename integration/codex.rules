@@ -1,6 +1,6 @@
 # Additional coverage when Codex consults its local execution policy.
 prefix_rule(
-    pattern = [["npx", "bunx", "pnpx"], ["skills", "skills@latest", "add-skill", "add-skill@latest"]],
+    pattern = [["npx", "bunx", "pnpx", "uvx"], ["skills", "skills@latest", "add-skill", "add-skill@latest"]],
     decision = "forbidden",
     justification = "Direct installer stopped. Ask to use Skill Guard first. Follow ~/.agents/skills/skill-guard/SKILL.md.",
 )

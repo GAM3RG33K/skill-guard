@@ -8,8 +8,8 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "2d3e1ae4aa8ef76a5d2f5e0fb812f66481fb2358026bc81e8ffb8030af2281e8",
-      "size": 6483,
+      "sha256": "ae6dc8e8c2d41bcd63ff08024315394f7b4f6f0db45fd124f0921d5418a5d1e0",
+      "size": 6577,
       "executable": false
     },
     {
@@ -20,8 +20,8 @@
     },
     {
       "path": "references/operations.md",
-      "sha256": "7ed18d3028d3810078357d27940b66e7b18af8645342ba2e4ba807d9a115c449",
-      "size": 5710,
+      "sha256": "5a3c0a1a7bdab1f997dfbd82bb7b75b8242422c44252a4b410cc75e19e196282",
+      "size": 6456,
       "executable": false
     },
     {
@@ -44,8 +44,8 @@
     },
     {
       "path": "scripts/guard.py",
-      "sha256": "1c170448a0cab392c5058b18dda0fdf0285bb17fcf179418082283b4b55436d1",
-      "size": 4956,
+      "sha256": "461a2db1032bf3fe7aeda864bde7f80a74698645e087fc96166693f9c97fcd36",
+      "size": 5185,
       "executable": false
     },
     {
@@ -56,14 +56,14 @@
     },
     {
       "path": "scripts/guardcore/artifacts.py",
-      "sha256": "07c4ed650c0c527071c9d3d0f77fb793f1fa7c080bf98257977876c38f5d6970",
-      "size": 15884,
+      "sha256": "94fbe7d75ea0d357b07f4a1e9ae30b4990585556ceaff54c6ca7a4f7844f027d",
+      "size": 16386,
       "executable": false
     },
     {
       "path": "scripts/guardcore/policy.py",
-      "sha256": "1104ed9dff2afca741d3cf24d5b5a844784671456aef48f6ae167130cbfae641",
-      "size": 12884,
+      "sha256": "a5fd2e8cf55d9f9154ed629fae28e03d1342eb0b3785baa36217b41ebfa793f3",
+      "size": 14887,
       "executable": false
     },
     {
@@ -74,24 +74,24 @@
     },
     {
       "path": "scripts/guardcore/store.py",
-      "sha256": "86413253c6133f30b892352df4c2e9f9432ec4dab5760f692d043830b5f37218",
-      "size": 23084,
+      "sha256": "ce1e840eeb8378f7712e9cbae1c766d4c4fcc88e060166f96a2f25f3a27a3814",
+      "size": 27436,
       "executable": false
     },
     {
       "path": "scripts/guardcore/targets.py",
-      "sha256": "d56e2b0d306ac7706dffe64d96fb67c829647852b7661f3ed74ce15474f8c143",
-      "size": 8031,
+      "sha256": "17908e9366ef3504bc8c47cb3d2f34a69eddcff0fcb8047ac5845ede59c3a9db",
+      "size": 8209,
       "executable": false
     }
   ],
-  "digest": "a7c704d63055f12da5538d6f6ddad298d0148916f146d377c246b127a93c1305",
+  "digest": "eb1536f7c252436998f7bc68f14c7778c5b91fdb8fb9c8e0762d5ed649a802ed",
   "integration": {
     "INSTALL.md": "f96eb4f9403cd571d2940f899cb8e487e5001b9b4cfbc6baaa30f4becbca62e9",
     "POLICY.md": "8c29a445a6a97b5184af50e2889e7b176eb764ad894abeefa0048da9f17daca3",
-    "bridge.js": "a91e67d6aeb2fe760fa8bc8ace2a05ce0b8d5a19a0d1ed2202185127cd4612fe",
-    "check.py": "b2b58197b95bcc0b88e9e155b4c55733d6d91b2332dd0fc387f340178b3a4fb2",
-    "codex.rules": "5bcba80ee50458bc1cd6997c3e399f7359af10430837d29d3329bb85b381bf83",
+    "bridge.js": "91062344a58e36d7ff91b2dd1f695c29b5d20dc3a55b9f6e1d12987aa3533d9e",
+    "check.py": "63ea4a68fc88e5835df2d8aa658091bf66ee1a948382dfb71d9f744564409381",
+    "codex.rules": "e1dea65b0adcc7c5ea572bb3f0133deaa06c7b9decab96b78f8a55d7789399e4",
     "host.py": "e6a3da15c24bdd007e0389845d200002269a05da7f94be0f17bf24c2a7b3a715",
     "opencode.js": "b50455f37b218ea0c7dd2d75ab79e4f16cded4eab3fbe108c52cca523f59c110",
     "pi.js": "bbcef037620620c7fc6b6f4b943d7087b58ecd9d20985e8efad5bd2d9171d640"

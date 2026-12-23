@@ -221,7 +221,7 @@ def read_folder_by_path(root, *, source_checkout=False):
     return validate(files)
 
 
-def survey(root):
+def survey(root, stop=None):
     """Read an installed skill for inventory. Never refuse the whole folder for one file.
 
     Returns the text files, the content digest and every item that was not inspected.
@@ -245,6 +245,8 @@ def survey(root):
             skip(prefix or ".", "unreadable")
             continue
         for child in children:
+            if stop and stop():
+                raise Refused("Stopped at the time limit")
             entries += 1
             if entries > WALK_LIMIT:
                 skip(prefix or ".", "skill_limit")
@@ -278,24 +280,32 @@ def survey(root):
                     if not os.path.samestat(info, os.fstat(stream.fileno())):
                         skip(name, "changed_while_reading")
                         continue
-                    data = stream.read(info.st_size + 1)
+                    data = stream.read(FILE_LIMIT + 1)
+                    size, digest = len(data), hashlib.sha256(data)
+                    while size > FILE_LIMIT and size <= info.st_size:
+                        more = stream.read(FILE_LIMIT)
+                        if not more:
+                            break
+                        size += len(more)
+                        digest.update(more)
             except Refused:
                 skip(prefix or ".", "unsafe_name")
                 continue
             except OSError:
                 skip(name, "unreadable")
                 continue
-            hashed += len(data)
+            hashed += size
             run = not WINDOWS and bool(info.st_mode & 0o111)
-            rows.append(dict(path=name, sha256=sha(data), size=len(data), executable=run))
+            rows.append(dict(path=name, sha256=digest.hexdigest(), size=size, executable=run))
+            if size > FILE_LIMIT:
+                skip(name, "binary_file" if b"\0" in data else "file_too_large")
+                continue
             try:
                 text = as_text(data, name)
             except Refused:
                 skip(name, "binary_file")
                 continue
-            if len(data) > FILE_LIMIT:
-                skip(name, "file_too_large")
-            elif len(files) >= MAX_FILES or total + len(data) > TOTAL_LIMIT:
+            if len(files) >= MAX_FILES or total + len(data) > TOTAL_LIMIT:
                 skip(name, "skill_limit")
             else:
                 total += len(data)

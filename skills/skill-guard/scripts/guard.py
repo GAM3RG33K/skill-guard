@@ -48,6 +48,13 @@ def parser():
     )
     inventory.add_argument("--project", type=Path)
     inventory.add_argument("--summary", action="store_true", help="Leave out findings and paths")
+    inventory.add_argument(
+        "--time-limit",
+        type=float,
+        default=75,
+        metavar="SECONDS",
+        help="Stop after this time. The same command then continues where it stopped",
+    )
     inventory.add_argument("--root", type=Path, action="append", default=[])
     return p
 
@@ -71,7 +78,7 @@ def dispatch(args, reg, acquired):
     if action == "stage":
         return reg.stage(*acquired, args.intent, args.project, args.agent)
     if action == "inventory":
-        return reg.inventory(args.project, args.root, args.summary)
+        return reg.inventory(args.project, args.root, args.summary, args.time_limit)
     if action == "verify":
         return reg.verify()
     if action == "history":
