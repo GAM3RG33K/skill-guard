@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 
-from .artifacts import Refused, canonical, sha, read_folder, manifest
+from .artifacts import WINDOWS, Refused, canonical, sha, read_folder, redirected, manifest
 from .policy import analyze
 from .targets import check_root, destinations, discover, measure, publish_files, scope
 
@@ -42,16 +42,27 @@ def diff_files(before, after):
     return changes
 
 
+def private(path):
+    """Unix checks the owner and mode. Windows relies on the user profile's permissions."""
+    if WINDOWS:
+        return path.resolve(strict=True).is_relative_to(Path.home().resolve(strict=True))
+    meta = path.stat()
+    return meta.st_uid == os.geteuid() and not meta.st_mode & 0o077
+
+
 def open_state(path):
     path = path.expanduser().absolute()
-    if path.is_symlink() or path == Path.home() or "skills" in path.parts:
+    if redirected(path) or path == Path.home() or "skills" in path.parts:
         raise Refused("Choose a dedicated private state directory outside skill roots")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
-    meta = path.stat()
-    if meta.st_uid != os.geteuid() or meta.st_mode & 0o077:
-        raise Refused("State must be owned by this user and private (0700)")
+    if not private(path):
+        raise Refused(
+            "Keep the state directory inside your user profile"
+            if WINDOWS
+            else "State must be owned by this user and private (0700)"
+        )
     db_path = path / "registry.db"
-    if db_path.is_symlink() or (db_path.exists() and db_path.stat().st_nlink != 1):
+    if redirected(db_path) or (db_path.exists() and db_path.stat().st_nlink != 1):
         raise Refused("Invalid registry link")
     db = sqlite3.connect(db_path, timeout=5)
     db.row_factory = sqlite3.Row
@@ -329,7 +340,7 @@ class Registry:
                 if not problem:
                     physical = str(path.resolve(strict=True))
                     # Do not chase an arbitrary skill symlink into an unrelated directory.
-                    if path.is_symlink() or str(path) != physical:
+                    if redirected(path) or str(path) != physical:
                         problem = "alias"
                     else:
                         files = read_folder(path)

@@ -8,8 +8,8 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "8e083f2e35651fedbb0019ac6087c64f48d9c0851f7275a60e368d7df26a0d62",
-      "size": 5074,
+      "sha256": "5b21ed5093a285ef5ba54f4826d421916670aef9c61fe946f57ac9995b155ea5",
+      "size": 6165,
       "executable": false
     },
     {
@@ -20,8 +20,8 @@
     },
     {
       "path": "references/operations.md",
-      "sha256": "f7e34073fec87f5fb3b6ab44b7c6588e51c269c9cae4854f7ba707f37b1db3d6",
-      "size": 3482,
+      "sha256": "496060ae9997e19f821505a7d98ead82f5137fb88993a0b34409906c38484799",
+      "size": 3550,
       "executable": false
     },
     {
@@ -37,9 +37,15 @@
       "executable": false
     },
     {
+      "path": "references/update.md",
+      "sha256": "8d0ab243a17a9de4ce5d830c6bc13f8d40fab357949d295806ed78605cd851ff",
+      "size": 2069,
+      "executable": false
+    },
+    {
       "path": "scripts/guard.py",
-      "sha256": "6d2870ca74c770748883e858dc09db1cfe2edd8963a92468b9f53d64c443db58",
-      "size": 4605,
+      "sha256": "8fb74cd14c603b0cccd1688e2957726abbb5dccd232c91b1f9ff73f55fbf9080",
+      "size": 4844,
       "executable": false
     },
     {
@@ -50,8 +56,8 @@
     },
     {
       "path": "scripts/guardcore/artifacts.py",
-      "sha256": "592234b58e0f654341d0433d5f4af86684f69c95b8efcf4b66be4526a97bec82",
-      "size": 8631,
+      "sha256": "ace4082ec8bc455ea7b7bf2d0fd68f6643b68af42001dfd92ab597bf09d20c2c",
+      "size": 11761,
       "executable": false
     },
     {
@@ -61,26 +67,32 @@
       "executable": false
     },
     {
+      "path": "scripts/guardcore/release.py",
+      "sha256": "205ed21a4c29877b53f9547b20c6aefc43b493d23017215e279505984c8db08f",
+      "size": 4040,
+      "executable": false
+    },
+    {
       "path": "scripts/guardcore/store.py",
-      "sha256": "8dace37f7e10961b85a21e6d175c4f14379526895ee9c930d038c3172847e491",
-      "size": 15036,
+      "sha256": "520246812d22e2c0b50a093614df67e0be1776b15920d0d56b0abd8433b90289",
+      "size": 15421,
       "executable": false
     },
     {
       "path": "scripts/guardcore/targets.py",
-      "sha256": "38cbb5e5df5804fab5c3c4e78abbbfcc1b33bcccd436f65d53f2d7255905c27e",
-      "size": 5132,
+      "sha256": "4f8f4f060cc321b8a8f6b5417f0476b3ea058648a6213f89626d22107ee6feb5",
+      "size": 6055,
       "executable": false
     }
   ],
-  "digest": "b88379f2b906049dc7c169355467d6bb9b394526264e74f96ffb86c46edaf26e",
+  "digest": "969d0df4a64a2d2d3eb64cf22bbbc37c88820f24e90bc73a4a025263436c05bf",
   "integration": {
-    "INSTALL.md": "4cf59f52898857fe655f81772f500ea7d8c4db36082a9b1bda5dd9de027028fa",
-    "POLICY.md": "a453c9aa436fa387f3a26b9e3755ecf5ab3f7034c6611fcdede6a8701870837f",
-    "bridge.js": "b410fe13f952580241847d7217a792c28b470702531fc3adf7aaa0f88f8845fb",
-    "check.py": "8df7585ba7eab3cb2e3b205f98197272c00c2a3412df0b8b5284d760f1475a44",
+    "INSTALL.md": "f96eb4f9403cd571d2940f899cb8e487e5001b9b4cfbc6baaa30f4becbca62e9",
+    "POLICY.md": "4abe76cfcc99e26c77d626641f60b1bcacded37ebc966a6973e4c4a01b9b3367",
+    "bridge.js": "6b9e591b34746767932ff1f3fc2bba1d9f9b5e7735a5aa26201d3cf4507fb379",
+    "check.py": "05275312791a89050abfd9be795319c66a706041c65e74f57d108aef35da02ae",
     "codex.rules": "a80c9ab14d55768c56c2b12f7713539c993c0db0ddc809fe91b0d9f2d10f5976",
-    "host.py": "ad7920210929a99266ab6358ca32822645f1a1bf4c862272d7f905741c6cf0e3",
+    "host.py": "e6a3da15c24bdd007e0389845d200002269a05da7f94be0f17bf24c2a7b3a715",
     "opencode.js": "b50455f37b218ea0c7dd2d75ab79e4f16cded4eab3fbe108c52cca523f59c110",
     "pi.js": "bbcef037620620c7fc6b6f4b943d7087b58ecd9d20985e8efad5bd2d9171d640"
   }

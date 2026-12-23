@@ -1,0 +1,2 @@
+# The manifest pins exact bytes, so Git must never change line endings.
+* -text

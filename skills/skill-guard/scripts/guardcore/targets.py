@@ -1,13 +1,16 @@
 """Conventional skill roots, inventory and exclusive publication."""
 
 import ctypes
+import errno
 import os
 from pathlib import Path
 import shutil
+import stat
 import sys
 import tempfile
+import time
 
-from .artifacts import Refused, manifest, read_folder
+from .artifacts import WINDOWS, Refused, manifest, read_folder, redirected
 
 # Additional client-specific roots can be inspected without granting write access.
 ROOTS = {
@@ -24,7 +27,7 @@ EXTRA = (".opencode/skill", ".opencode/skills", ".gemini/config/skills", ".confi
 
 def scope(project):
     base = Path(project).expanduser() if project else Path.home()
-    if not base.is_dir() or base.is_symlink():
+    if not base.is_dir() or redirected(base):
         raise Refused("Scope must be a real existing directory")
     return base.resolve(strict=True)
 
@@ -42,9 +45,9 @@ def check_root(base, root):
     node = base
     for part in root.relative_to(base).parts:
         node = node / part
-        if node.is_symlink() or (node.exists() and not node.is_dir()):
+        if redirected(node) or (node.exists() and not node.is_dir()):
             raise Refused("Redirected or invalid destination root")
-    if base.is_symlink() or base.resolve(strict=True) != base:
+    if redirected(base) or base.resolve(strict=True) != base:
         raise Refused("Scope root changed")
 
 
@@ -60,7 +63,7 @@ def discover(project=None, extra=()):
         if not root.is_dir():
             continue
         for folder in sorted(root.iterdir()):
-            if folder.is_symlink() and not folder.exists():
+            if redirected(folder) and not folder.exists():
                 yield folder, "broken_link"
             elif folder.is_dir() and (folder / "SKILL.md").is_file():
                 yield folder, None
@@ -73,6 +76,15 @@ def measure(folder):
 
 def exclusive_rename(src, dst):
     """Never replace an existing path, including an empty directory."""
+    if WINDOWS:
+        # Windows refuses an existing destination. Scanners can hold new files briefly.
+        for wait in (0.1, 0.2, 0.4, 0.8, None):
+            try:
+                return os.rename(src, dst)
+            except PermissionError:
+                if wait is None or os.path.lexists(dst):
+                    raise
+                time.sleep(wait)
     libc = ctypes.CDLL(None, use_errno=True)
     if sys.platform == "darwin":
         # Darwin renamex_np, RENAME_EXCL.
@@ -81,9 +93,26 @@ def exclusive_rename(src, dst):
         # AT_FDCWD and RENAME_NOREPLACE.
         result = libc.renameat2(-100, os.fsencode(src), -100, os.fsencode(dst), 1)
     else:
-        raise Refused("Exclusive publication requires macOS or Linux with renameat2")
+        return claim_and_rename(src, dst)
     if result:
-        raise OSError(ctypes.get_errno(), "Exclusive publication failed")
+        code = ctypes.get_errno()
+        if code in (errno.ENOSYS, errno.EINVAL, errno.ENOTSUP):
+            return claim_and_rename(src, dst)  # The kernel or filesystem lacks the call.
+        raise OSError(code, "Exclusive publication failed")
+
+
+def claim_and_rename(src, dst):
+    """Portable form. Creating the name fails if it exists, and rename needs it still empty."""
+    if stat.S_ISDIR(os.lstat(src).st_mode):
+        os.mkdir(dst, 0o700)
+        try:
+            os.rename(src, dst)
+        except OSError:
+            os.rmdir(dst)
+            raise
+    else:
+        os.link(src, dst)
+        os.unlink(src)
 
 
 def publish_files(receipt, files):

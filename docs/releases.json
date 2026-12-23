@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "releases": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-23",
+      "title": "Windows support and updates with your approval",
+      "notes": [
+        "Adds Windows support next to macOS and Linux. It is new and has had little use on real Windows computers. On Windows, Cline gets the shared rules without the command check.",
+        "Your agent checks for a newer Skill Guard before each use, shows you what changed and asks before updating.",
+        "An update replaces only files that have not been edited since setup. The old version is kept as a backup.",
+        "The shared rules now tell every supported agent to start with the update check.",
+        "Version 0.1.0 has no update check. If you have it, copy the current setup prompt once to update."
+      ],
+      "digest": "969d0df4a64a2d2d3eb64cf22bbbc37c88820f24e90bc73a4a025263436c05bf",
+      "manifest_sha256": "c0b4f6ae02b2d47325e95d7cb0a0c66eb1e97b264ad92d7a0e06be8f769e7392"
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-23",
+      "title": "First release",
+      "notes": [
+        "Review a skill in quarantine before it is installed. Nothing in the skill runs.",
+        "Repair a blocked skill as a new copy, then review that copy separately.",
+        "Set up Skill Guard for 12 supported agents with one prompt and one shared set of rules."
+      ],
+      "digest": "b88379f2b906049dc7c169355467d6bb9b394526264e74f96ffb86c46edaf26e",
+      "manifest_sha256": "d764d82b0d8a6cdf790f455d86b051e0fcea4c0c3ea4dd4a47c60756f7a8bd2e"
+    }
+  ]
+}

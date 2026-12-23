@@ -18,6 +18,11 @@ MAX_FILES = 512
 GH = re.compile(r"gh:([a-zA-Z0-9_-]{1,100})/([a-zA-Z0-9_][a-zA-Z0-9._-]{0,99})@([0-9a-f]{40})")
 
 
+# Windows has no executable bit. Recording none keeps digests stable on that computer.
+WINDOWS = os.name == "nt"
+NAME_SURROGATE = 0x20000000
+
+
 class Refused(ValueError):
     """A user-facing, fail-closed intake or policy error."""
 
@@ -28,6 +33,20 @@ def canonical(value):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def redirects(info):
+    """True for symlinks, and for Windows junctions, which is_symlink() does not report."""
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_reparse_tag", 0) & NAME_SURROGATE
+    )
+
+
+def redirected(path):
+    try:
+        return redirects(os.lstat(path))
+    except FileNotFoundError:
+        return False
 
 
 def path_check(name):
@@ -89,8 +108,8 @@ def manifest(files):
 
 def read_folder(root, *, source_checkout=False):
     """Use directory descriptors so nested symlink changes cannot redirect a read."""
-    if os.name != "posix":
-        raise Refused("Directory intake needs a POSIX host")
+    if not {os.open, os.stat} <= os.supports_dir_fd or os.scandir not in os.supports_fd:
+        return read_folder_by_path(root, source_checkout=source_checkout)
     files = {}
     total = entries = 0
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -139,19 +158,75 @@ def read_folder(root, *, source_checkout=False):
     return validate(files)
 
 
+def read_folder_by_path(root, *, source_checkout=False):
+    """The same limits for systems without directory descriptors, such as Windows.
+
+    Every folder is checked again after its files are read, so a swapped folder is refused.
+    """
+    files = {}
+    total = entries = 0
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOINHERIT", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+
+    def visit(folder, prefix):
+        nonlocal total, entries
+        before = os.lstat(folder)
+        if redirects(before) or not stat.S_ISDIR(before.st_mode):
+            raise Refused("Links and special files are not supported")
+        for child in sorted(os.listdir(folder)):
+            entries += 1
+            if entries > MAX_FILES * 2:
+                raise Refused("Too many directory entries")
+            name, path = prefix + child, os.path.join(folder, child)
+            info = os.lstat(path)
+            plain_folder = stat.S_ISDIR(info.st_mode) and not redirects(info)
+            if source_checkout and not prefix and child == ".git" and plain_folder:
+                continue
+            path_check(name)
+            if plain_folder:
+                visit(path, name + "/")
+                continue
+            if redirects(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise Refused("Links and special files are not supported")
+            if info.st_size > FILE_LIMIT or len(files) >= MAX_FILES:
+                raise Refused("Too many files or oversized file")
+            with os.fdopen(os.open(path, flags), "rb") as stream:
+                current = os.fstat(stream.fileno())
+                if not os.path.samestat(info, current) or current.st_nlink != 1:
+                    raise Refused("Source changed while reading")
+                data = stream.read(FILE_LIMIT + 1)
+            total += len(data)
+            if len(data) > FILE_LIMIT or total > TOTAL_LIMIT:
+                raise Refused("Skill exceeds size limit")
+            files[name] = {
+                "text": data.decode(),
+                "executable": not WINDOWS and bool(current.st_mode & 0o111),
+            }
+        after = os.lstat(folder)
+        if redirects(after) or not os.path.samestat(before, after):
+            raise Refused("Source changed while reading")
+
+    visit(os.fspath(root), "")
+    return validate(files)
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         raise Refused("Remote redirects are disabled")
 
 
-def fetch_github(match):
-    owner, repo, revision = match.groups()
-    url = f"https://codeload.github.com/{owner}/{repo}/zip/{revision}"
+def get_https(url, limit, timeout=15):
+    """Read at most one byte over the limit so the caller can refuse it."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    with opener.open(url, timeout=15) as resp:
+    with opener.open(url, timeout=timeout) as resp:
         if resp.status != 200 or resp.geturl() != url:
             raise Refused("Unexpected GitHub response")
-        return resp.read(ARCHIVE_LIMIT + 1)
+        return resp.read(limit + 1)
+
+
+def fetch_github(match):
+    owner, repo, revision = match.groups()
+    return get_https(f"https://codeload.github.com/{owner}/{repo}/zip/{revision}", ARCHIVE_LIMIT)
 
 
 def unpack(raw, subdir, github=False):
@@ -194,7 +269,7 @@ def unpack(raw, subdir, github=False):
                 raise Refused("Duplicate or oversized archive entry")
             seen.add(rel)
             data = archive.read(member)
-            files[rel] = {"text": data.decode(), "executable": bool(mode & 0o111)}
+            files[rel] = {"text": data.decode(), "executable": not WINDOWS and bool(mode & 0o111)}
     return validate(files)
 
 
@@ -209,7 +284,7 @@ def acquire(source, subdir):
         if source.startswith("gh:") or "://" in source:
             raise Refused("Use a local path or gh:owner/repository@40-lowercase-hex-commit")
         path = Path(source).expanduser()
-        if path.is_symlink():
+        if redirected(path):
             raise Refused("Select a real source directory or ZIP")
         path = path.resolve(strict=True)
         provenance = {"source": str(path)}

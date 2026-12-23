@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from support import WINDOWS, link_file, put
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "integration"))
 import check
@@ -21,6 +23,18 @@ import host
 REV = "c" * 40
 ATTEMPT = "npx -y skills@latest add owner/repository --skill demo -a '*' -g -y"
 POLICY = (ROOT / "integration/POLICY.md").read_bytes()
+
+
+def launches(hook):
+    """Every way an agent may start this hook."""
+    if "args" in hook:
+        return [[hook["command"], *hook["args"]]]
+    line = hook.get("command") or hook.get("bash") or hook["powershell"]
+    if not WINDOWS:
+        return [shlex.split(line)]
+    # Agents differ here, so the same text has to work in both Windows shells.
+    return [["cmd.exe", "/d", "/c", line],
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", line]]
 
 
 class Commands(unittest.TestCase):
@@ -39,6 +53,23 @@ class Commands(unittest.TestCase):
         ]:
             with self.subTest(cmd=cmd):
                 self.assertTrue(check.blocked(cmd))
+
+    def test_windows_commands(self):
+        for cmd in [
+            r"C:\tools\npx.cmd skills add demo", r'"C:\Program Files\nodejs\npx.cmd" -y skills add x',
+            r".\node_modules\.bin\skills.cmd update", "npx.cmd -y skills@latest add demo",
+            "cmd /c npx skills add demo", 'cmd.exe /d /c "npx skills add demo"',
+            "powershell -NoProfile -Command npx skills add demo", 'pwsh -c "npx skills add demo"',
+            r"py -3 C:\x\install-skill-from-github.py --repo o/r",
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertTrue(check.blocked(cmd, windows=True))
+        for cmd in [
+            r"py -3 -I C:\Users\dev\.agents\skills\skill-guard\scripts\guard.py verify",
+            r"type C:\skills\README.md", "cmd /c dir skills", 'powershell -Command "Get-Content skills.md"',
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertFalse(check.blocked(cmd, windows=True))
 
     def test_unrelated_commands(self):
         for cmd in [
@@ -76,16 +107,16 @@ class Release(unittest.TestCase):
         raw = (ROOT / "integration/manifest.json").read_bytes()
         self.assertEqual(json.loads(raw), host.bundle())
         self.assertIn("INSTALL.md", json.loads(raw)["integration"])
-        pins = re.findall(r"\b[a-f0-9]{64}\b", (ROOT / "README.md").read_text())
+        pins = re.findall(r"\b[a-f0-9]{64}\b", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertEqual(pins, [hashlib.sha256(raw).hexdigest()])
 
     def test_no_public_installer_command(self):
         for name in ("README.md", "integration/INSTALL.md", "SECURITY.md"):
-            for line in (ROOT / name).read_text().splitlines():
+            for line in (ROOT / name).read_text(encoding="utf-8").splitlines():
                 self.assertFalse(check.blocked(line.strip("` ")), line)
 
 
-class Setup(unittest.TestCase):
+class Home(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -96,11 +127,13 @@ class Setup(unittest.TestCase):
         self.settings = self.home / ".claude/settings.json"
         self.old = {"hooks": {"PreToolUse": [{"matcher": "Read", "hooks": []}]},
                     "unrelated": {"preserve": True}}
-        self.settings.write_text(json.dumps(self.old))
+        put(self.settings, json.dumps(self.old))
         self.doc = self.home / ".config/opencode/AGENTS.md"
         self.doc.write_bytes(b"Existing rules.\r\n")
         self.p = host.plan(self.home, REV)
 
+
+class Setup(Home):
     def test_complete_tree_identical_policy_and_repeat(self):
         self.assertFalse((self.home / host.STATE).exists())
         result = host.apply(self.p)
@@ -118,8 +151,9 @@ class Setup(unittest.TestCase):
         settings["hooks"].pop("PreSkillShellCommand")
         self.assertEqual(settings, self.old)
         backup = Path(result["receipt"]).parent
-        self.assertEqual((backup / ".claude/settings.json").read_text(), json.dumps(self.old))
-        self.assertEqual(backup.stat().st_mode & 0o077, 0)
+        self.assertEqual((backup / ".claude/settings.json").read_text(encoding="utf-8"), json.dumps(self.old))
+        if not WINDOWS:
+            self.assertEqual(backup.stat().st_mode & 0o077, 0)
         again = host.apply(host.plan(self.home, REV))
         self.assertEqual(again["changes"], [])
         self.assertEqual(again["links"], [])
@@ -128,11 +162,11 @@ class Setup(unittest.TestCase):
     def test_coverage_report(self):
         other = self.home / ".example/skills/demo"
         other.mkdir(parents=True)
-        (other / "SKILL.md").write_text("demo")
+        put(other / "SKILL.md", "demo")
         result = host.preview(host.plan(self.home, REV))
         self.assertEqual(result["skill_only"], [str(other.parent)])
-        self.assertEqual(result["policy_only"], ["kiro", "qwen", "roo", "windsurf"])
-        self.assertEqual(set(result["command_check"]), host.CHECKED)
+        self.assertEqual(result["policy_only"], sorted(host.UNCHECKED | {"kiro", "qwen", "roo", "windsurf"}))
+        self.assertEqual(set(result["command_check"]), host.CHECKED - host.UNCHECKED)
         # The report must match the hooks that the plan really writes.
         hooks = host.profile_files(self.home, result["policy_only"], sys.executable)
         self.assertTrue(all(new == POLICY for path, (_, new, _) in hooks.items()
@@ -150,12 +184,15 @@ class Setup(unittest.TestCase):
             ("cline", "Documents/Cline/Hooks/PreToolUse", ""),
         ]:
             path = self.home / rel
+            if client in host.UNCHECKED:
+                self.assertFalse(path.exists())
+                continue
             if key:
                 group = json.loads(path.read_bytes())["hooks"][key][-1]
                 h = group.get("hooks", [group])[0]
-                argv = shlex.split(h.get("command") or h["bash"])
+                runs = launches(h)
             else:
-                argv = [str(path)]
+                runs = [[str(path)]]
             for expect, command in [(True, ATTEMPT), (False, "npx eslint app")]:
                 args = dict(command=command)
                 data = {"tool_input": args, "hook_event_name": key}
@@ -165,14 +202,15 @@ class Setup(unittest.TestCase):
                     data = dict(toolName="bash", toolArgs=json.dumps(args))
                 if client == "cline":
                     data = dict(preToolUse=dict(toolName="execute_command", parameters=args))
-                proc = subprocess.run(argv, input=json.dumps(data), text=True,
-                                      capture_output=True, check=True)
-                with self.subTest(client=client, key=key, expect=expect):
-                    self.assertEqual("Skill Guard" in proc.stdout, expect)
-                    self.assertNotIn("owner/repository", proc.stdout + proc.stderr)
+                for argv in runs:
+                    with self.subTest(client=client, key=key, expect=expect, argv=argv[0]):
+                        proc = subprocess.run(argv, input=json.dumps(data), text=True,
+                                              capture_output=True, check=True)
+                        self.assertEqual("Skill Guard" in proc.stdout, expect)
+                        self.assertNotIn("owner/repository", proc.stdout + proc.stderr)
 
     def test_stale_plan(self):
-        self.settings.write_text("{}")
+        put(self.settings, "{}")
         with self.assertRaises(host.Refused):
             host.apply(self.p)
         self.assertFalse((self.home / host.SHARED).exists())
@@ -189,7 +227,7 @@ class Setup(unittest.TestCase):
             with self.assertRaises(OSError):
                 host.apply(self.p)
         self.assertFalse((self.home / host.SHARED).exists())
-        self.assertEqual(self.settings.read_text(), json.dumps(self.old))
+        self.assertEqual(self.settings.read_text(encoding="utf-8"), json.dumps(self.old))
         self.assertTrue(all(not os.path.lexists(link) for link in self.p["aliases"]))
 
     def test_missing_reference_or_script(self):
@@ -209,17 +247,17 @@ class Setup(unittest.TestCase):
         with self.assertRaises(host.Refused):
             host.plan(self.home, REV)
         self.doc.unlink()
-        self.doc.symlink_to(self.settings)
+        link_file(self.doc, self.settings)
         with self.assertRaises(host.Refused):
             host.plan(self.home, REV)
 
     def test_occupied_path(self):
         dest = self.home / ".codex/skills/skill-guard"
         dest.mkdir(parents=True)
-        (dest / "precious.txt").write_text("keep")
+        put(dest / "precious.txt", "keep")
         with self.assertRaises(host.Refused):
             host.plan(self.home, REV)
-        self.assertEqual((dest / "precious.txt").read_text(), "keep")
+        self.assertEqual((dest / "precious.txt").read_text(encoding="utf-8"), "keep")
 
     def test_incomplete_source(self):
         copy = self.home / "input"
@@ -228,3 +266,128 @@ class Setup(unittest.TestCase):
         with patch.object(host, "SKILL", copy):
             with self.assertRaises(host.Refused):
                 host.plan(self.home, REV)
+
+
+class WindowsForms(Home):
+    """Check the Windows hook text anywhere. The Windows test run also starts these hooks."""
+
+    def test_hook_text(self):
+        for name, value in [("WINDOWS", True), ("UNCHECKED", {"cline"}), ("plain", lambda path: "C:\\SHORT~1"),
+                            ("documents", lambda home: "Documents")]:
+            item = patch.object(host, name, value)
+            item.start()
+            self.addCleanup(item.stop)
+        python = "C:\\Program Files\\Python\\python.exe"
+        writes = {path.relative_to(self.home).as_posix(): new
+                  for path, (_, new, _) in host.profile_files(self.home, sorted(host.PROFILES), python).items()}
+        self.assertNotIn("Documents/Cline/Hooks/PreToolUse", writes)
+        self.assertEqual(writes["Documents/Cline/Rules/skill-guard.md"].count(POLICY), 1)
+        line = "C:\\SHORT~1 -I -S -B C:\\SHORT~1\\.skill-guard\\routing\\check.py "
+        hooks = {rel: json.loads(writes[rel])["hooks"] for rel in writes if rel.endswith(".json")}
+        self.assertEqual(hooks[".codex/hooks.json"]["PreToolUse"][-1]["hooks"][0]["command"], line + "codex")
+        self.assertEqual(hooks[".gemini/settings.json"]["BeforeTool"][-1]["hooks"][0]["command"], line + "gemini")
+        copilot = hooks[".copilot/hooks/skill-guard.json"]["preToolUse"][-1]
+        self.assertEqual((copilot["powershell"], "bash" in copilot), (line + "copilot", False))
+        claude = hooks[".claude/settings.json"]["PreToolUse"][-1]["hooks"][0]
+        self.assertEqual((claude["command"], claude["args"][-1]), (python, "claude"))
+
+
+class Update(Home):
+    """Move from this release to a made-up later one."""
+
+    def setUp(self):
+        super().setUp()
+        host.apply(self.p)
+        root = self.home / "next"
+        shutil.copytree(ROOT / "integration", root / "integration",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(host.SKILL, root / "skills/skill-guard",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        self.next = root
+        self.use = [patch.object(host, "HERE", root / "integration"),
+                    patch.object(host, "SKILL", root / "skills/skill-guard")]
+        self.version("99.0.0")
+        policy = root / "integration/POLICY.md"
+        policy.write_bytes(POLICY.replace(b"## Installing", b"## Adding, installing"))
+        bridge = root / "integration/bridge.js"
+        put(bridge, bridge.read_text(encoding="utf-8") + "// next\n")
+        self.policy = policy.read_bytes()
+
+    def version(self, value):
+        doc = self.next / "skills/skill-guard/SKILL.md"
+        put(doc, re.sub(r'(?m)^  version: ".*"$', f'  version: "{value}"', doc.read_text(encoding="utf-8")))
+
+    def plan(self):
+        while self.use:
+            item = self.use.pop()
+            item.start()
+            self.addCleanup(item.stop)
+        (self.next / "integration/manifest.json").write_bytes(host.encoded(host.bundle()))
+        return host.plan(self.home, "d" * 40)
+
+    def test_update_and_repeat(self):
+        old = self.p["release"]["digest"]
+        p = self.plan()
+        self.assertEqual(p["version"], "99.0.0")
+        self.assertEqual(p["update_from"], self.p["version"])
+        result = host.apply(p)
+        self.assertNotEqual(result["digest"], old)
+        for _, rel in host.PROFILES.values():
+            if rel:
+                data = (self.home / rel).read_bytes()
+                self.assertEqual((data.count(self.policy), data.count(POLICY)), (1, 0))
+        self.assertTrue(self.doc.read_bytes().startswith(b"Existing rules.\r\n"))
+        self.assertIn("// next", (self.home / ".pi/agent/extensions/skill-guard.js").read_text(encoding="utf-8"))
+        backup = Path(result["receipt"]).parent
+        self.assertEqual(host.manifest(host.read_folder(backup / "previous-skill"))[1], old)
+        record = json.loads(Path(result["receipt"]).read_bytes())
+        self.assertIn(str(self.home / ".codex/AGENTS.md"), record["created_files"])
+        self.assertTrue(record["previous_receipt"])
+        again = host.preview(host.plan(self.home, "d" * 40))
+        self.assertEqual((again["changes"], again["links"], again["update_from"]), ([], [], None))
+
+    def test_update_keeps_the_python_used_by_existing_hooks(self):
+        other = self.home / ("python3" + Path(sys.executable).suffix)
+        link_file(other, sys.executable)
+        with patch.object(host.sys, "executable", str(other)):
+            p = self.plan()
+        self.assertNotIn(self.settings, [path for path, (a, b, _) in p["writes"].items() if a != b])
+
+    def test_edited_files_stop_an_update(self):
+        for rel in (".codex/AGENTS.md", ".pi/agent/extensions/skill-guard.js",
+                    ".agents/skills/skill-guard/SKILL.md", ".skill-guard/routing/check.py"):
+            path = self.home / rel
+            data = path.read_bytes()
+            path.write_bytes(data.replace(b"skill", b"other", 1).replace(b"Skill Guard first", b"nothing", 1))
+            with self.subTest(rel=rel), self.assertRaises(host.Refused):
+                self.plan()
+            path.write_bytes(data)
+
+    def test_older_or_same_version_is_refused(self):
+        for value in ("0.0.1", self.p["version"]):
+            self.version(value)
+            doc = self.next / "skills/skill-guard/SKILL.md"
+            put(doc, doc.read_text(encoding="utf-8") + "\nChanged.\n")
+            with self.subTest(version=value), self.assertRaises(host.Refused):
+                self.plan()
+
+    def test_no_receipt_no_update(self):
+        for path in (self.home / host.STATE).glob("setup-*/receipt.json"):
+            path.unlink()
+        with self.assertRaises(host.Refused):
+            self.plan()
+
+    def test_failed_update_restores_everything(self):
+        p = self.plan()
+        before = {path: path.read_bytes() for path in p["writes"]}
+        original = host.replace
+
+        def fail(path, *args):
+            if path.name == "global_rules.md" and args[0] == POLICY:
+                raise OSError("simulated interruption")
+            return original(path, *args)
+
+        with patch.object(host, "replace", fail), self.assertRaises(OSError):
+            host.apply(p)
+        self.assertEqual(before, {path: path.read_bytes() for path in p["writes"]})
+        self.assertEqual(host.manifest(host.read_folder(p["canonical"]))[1], self.p["release"]["digest"])

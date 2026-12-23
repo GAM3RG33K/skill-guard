@@ -4,6 +4,7 @@ Use the trusted helper from SKILL.md. All state is local. Commands have one JSON
 
 | Request | Command |
 | --- | --- |
+| Compare this copy with the public release list | `update-check` |
 | Check conventional user roots | `inventory` |
 | Check conventional project roots | `inventory --project /absolute/project` |
 | Include a custom directory containing skill folders | `inventory --root /custom/skills` |

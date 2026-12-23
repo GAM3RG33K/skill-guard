@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Guard release notes</title>
+<meta name="description" content="What changed in each version of Skill Guard, and how to update.">
+<meta name="theme-color" content="#2fd47c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%23ff9500' d='M0 0h8v8H0z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="notes">
+<header class="top">
+  <a href="./">Skill Guard</a>
+  <a href="https://github.com/GAM3RG33K/skill-guard">GitHub</a>
+</header>
+<main>
+  <section class="notes-head">
+    <h1>Release notes</h1>
+    <p>Already use Skill Guard? Ask your agent to “check Skill Guard for updates”. It shows you what changed and waits for your yes.</p>
+  </section>
+  <section class="versions" aria-label="Versions">
+    <!-- releases -->
+    <article id="v0.2.0">
+      <h2 class="number">0.2.0</h2>
+      <div>
+        <h3>Windows support and updates with your approval</h3>
+        <p><time datetime="2026-12-23">23 December 2026</time></p>
+        <ul>
+          <li>Adds Windows support next to macOS and Linux. It is new and has had little use on real Windows computers. On Windows, Cline gets the shared rules without the command check.</li>
+          <li>Your agent checks for a newer Skill Guard before each use, shows you what changed and asks before updating.</li>
+          <li>An update replaces only files that have not been edited since setup. The old version is kept as a backup.</li>
+          <li>The shared rules now tell every supported agent to start with the update check.</li>
+          <li>Version 0.1.0 has no update check. If you have it, copy the current setup prompt once to update.</li>
+        </ul>
+        <p class="hash">SHA-256 of integration/manifest.json<br><code>c0b4f6ae02b2d47325e95d7cb0a0c66eb1e97b264ad92d7a0e06be8f769e7392</code></p>
+      </div>
+    </article>
+    <article id="v0.1.0">
+      <h2 class="number">0.1.0</h2>
+      <div>
+        <h3>First release</h3>
+        <p><time datetime="2026-12-23">23 December 2026</time></p>
+        <ul>
+          <li>Review a skill in quarantine before it is installed. Nothing in the skill runs.</li>
+          <li>Repair a blocked skill as a new copy, then review that copy separately.</li>
+          <li>Set up Skill Guard for 12 supported agents with one prompt and one shared set of rules.</li>
+        </ul>
+        <p class="hash">SHA-256 of integration/manifest.json<br><code>d764d82b0d8a6cdf790f455d86b051e0fcea4c0c3ea4dd4a47c60756f7a8bd2e</code></p>
+      </div>
+    </article>
+    <!-- /releases -->
+  </section>
+</main>
+<footer class="notes-foot">
+  <a href="./">Set up Skill Guard</a>
+  <a href="releases.json">Release list as JSON</a>
+</footer>
+</body>
+</html>

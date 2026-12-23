@@ -1,6 +1,7 @@
 """Local, stateless command check. Never evaluate, forward or log a command."""
 
 import json
+import os
 import re
 import shlex
 import sys
@@ -42,16 +43,22 @@ def invocation(argv, depth):
     if i >= len(argv):
         return False
     name, args = program(argv[i]), argv[i + 1:]
-    if name in {"sh", "bash", "zsh", "fish", "dash", "pwsh", "powershell"}:
+    if name in {"cmd", "pwsh", "powershell"}:
+        # These join every remaining word into one command.
         for pos, arg in enumerate(args[:-1]):
-            if re.fullmatch(r"-[a-zA-Z]*c|-(?i:command)", arg):
+            if re.fullmatch(r"(?i)/[ck]|-c(?:ommand)?", arg):
+                return blocked(" ".join(args[pos + 1:]), depth + 1)
+        return False
+    if name in {"sh", "bash", "zsh", "fish", "dash"}:
+        for pos, arg in enumerate(args[:-1]):
+            if re.fullmatch(r"-[a-zA-Z]*c", arg):
                 return blocked(args[pos + 1], depth + 1)
         return False
     if name == "eval":
         return blocked(" ".join(args), depth + 1)
     if name == "install-skill-from-github.py":
         return True
-    if re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", name):
+    if re.fullmatch(r"py|python(?:\d+(?:\.\d+)?)?", name):
         script = next((v for v in args if not v.startswith("-")), "")
         return program(script) == "install-skill-from-github.py"
     if name in {"skills", "add-skill"}:
@@ -86,11 +93,13 @@ def invocation(argv, depth):
     return False
 
 
-def blocked(command, depth=0):
+def blocked(command, depth=0, windows=os.name == "nt"):
     if not isinstance(command, str) or "skill" not in command.lower():
         return False
     if depth > 6:
         return True
+    if windows:
+        command = re.sub(r"\\(?=[\w.@-])", "/", command)  # C:\\tools\\npx.cmd
     end = None
     for line in command.replace("\\\n", "").splitlines():
         if end is not None:
@@ -125,7 +134,7 @@ def blocked(command, depth=0):
 
 def check(client, data):
     if client == "cursor-start":
-        return {"additional_context": Path(__file__).with_name("POLICY.md").read_text()}
+        return {"additional_context": Path(__file__).with_name("POLICY.md").read_text(encoding="utf-8")}
     if client in {"pi", "opencode", "cursor"}:
         command = data.get("command")
     else:
@@ -162,7 +171,7 @@ def check(client, data):
 if __name__ == "__main__":
     client = sys.argv[1]
     try:
-        result = check(client, json.load(sys.stdin))
+        result = check(client, json.loads(sys.stdin.buffer.read().decode("utf-8-sig")))
     except (ValueError, TypeError, AttributeError, RecursionError):
         print("Skill Guard could not read the tool request. Check the integration.", file=sys.stderr)
         sys.exit(2)

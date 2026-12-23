@@ -1,6 +1,6 @@
 # Global setup procedure for the host agent
 
-You are the trusted host agent. The user pasted the setup prompt from the README. Follow every step in order. There is no installer command to run or suggest, and no step may be skipped for a particular agent.
+You are the trusted host agent. The user pasted the setup prompt, or agreed to an update found by `update-check`. Follow every step in order. There is no installer command to run or suggest, and no step may be skipped for a particular agent.
 
 These rules are the same for every agent. Copy `POLICY.md` and the skill byte for byte. Never summarize, translate, shorten or adapt them. If a step fails, stop, change nothing further and report the exact message. Never edit the release, the manifest or the checks to make setup pass.
 
@@ -8,7 +8,7 @@ These rules are the same for every agent. Copy `POLICY.md` and the skill byte fo
 
 Continue only if all of these are true.
 
-- The SHA-256 of `integration/manifest.json` equals the value in the user's prompt.
+- The SHA-256 of `integration/manifest.json` equals the value in the user's prompt, or `manifest_sha256` from `update-check` for an update.
 - You resolved the download to a full 40-character commit and the files are in a new private directory outside every skill directory.
 - Every file listed under `skill` and `integration` in the manifest exists with the listed SHA-256. `skills/skill-guard` and `integration` contain no other files, apart from `manifest.json` itself. Use your own hashing tool here. Do not run release code to verify the release.
 
@@ -16,7 +16,7 @@ Read `skills/skill-guard/SKILL.md`, all of its `references`, `POLICY.md`, `check
 
 ## 2. Preview
 
-Setup needs macOS or Linux and a trusted Python 3.9 or later. Stop on other systems.
+Setup works on Windows, macOS and Linux with a trusted Python 3.9 or later. On Windows, start Python as `py -3` or by its full path. Do not use a Python from a virtual environment or temporary folder, because the hooks keep using the same one.
 
 Run Python in isolated mode (`-I -S -B`) from a trusted working directory. Add the absolute `integration` path to `sys.path`, import `host`, then call `host.plan(home, commit)` and `host.preview(plan)`. `home` is the user's real home directory. Planning is read-only. Print only the preview. The plan object contains private configuration, so never print it or send it to a model.
 
@@ -28,7 +28,8 @@ A refusal means a file differs, is redirected or is already occupied. Show the u
 
 Show the user
 
-- the commit, skill digest and policy SHA-256
+- the version, commit, skill digest and policy SHA-256
+- for an update, `update_from` and what changes between the two versions
 - every path that will be created or changed, and every new link
 - `command_check`, the agents that get the policy and a check on shell commands
 - `policy_only`, the agents that get the policy without a command check
@@ -40,20 +41,20 @@ Explain that existing settings are kept, that backups go to a private folder und
 
 In one isolated Python process, call `host.plan` again with the same arguments. Confirm its preview matches what the user approved, then call `host.apply(plan)`. It rechecks the inputs, verifies the result and attempts to restore earlier files if an ordinary error occurs.
 
-Next, in a new process, call `host.plan` and `host.preview` once more. `changes` and `links` must be empty and `create_shared` must be false. This confirms that all 12 skill files are intact in the shared copy, every link points to it, and every policy copy is identical.
+Next, in a new process, call `host.plan` and `host.preview` once more. `changes` and `links` must be empty, `create_shared` must be false and `update_from` must be null. This confirms that every skill file is intact in the shared copy, every link points to it, and every policy copy is identical.
 
 Do not test by running a skill installer.
 
 ## 5. Report
 
-Give the commit, digest, policy SHA-256, receipt path and the three coverage lists. Say plainly that `policy_only` and `skill_only` have weaker coverage. For a `skill_only` agent with a global rules setting, offer to show the user the exact contents of `POLICY.md` to paste there.
+Give the version, commit, digest, policy SHA-256, receipt path and the three coverage lists. Say plainly that `policy_only` and `skill_only` have weaker coverage. For a `skill_only` agent with a global rules setting, offer to show the user the exact contents of `POLICY.md` to paste there.
 
-Tell the user to restart running agents. Some, including Codex, may ask the user to review or trust a new hook before it runs. The user makes that decision. Do not claim a hook is active until the agent has loaded it.
+Tell the user to restart running agents. Some, including Codex, may ask the user to review or trust a new hook before it runs. The user makes that decision. Do not claim a hook is active until the agent has loaded it. On Windows, also say that Cline has the policy only, and that Codex and Cursor do not document which shell runs their hooks, so those two need a check in the running agent.
 
 Do not say the computer is protected against all installers. The policy depends on a cooperating agent. The command check recognizes common skill installers and can miss others.
 
 ## Updating or removing
 
-An update needs a new prompt from a verified release. `host.plan` refuses to replace a different version, so show the conflict and let the user decide.
+An update uses the same steps. `host.plan` finds the newest receipt under `~/.skill-guard` and replaces only what that setup wrote and nobody has changed since. It moves the old skill into the new backup folder and keeps the Python path used by the existing hooks. It refuses an older version, the same version with different files, an edited policy block or an edited file. Show the conflict and let the user decide.
 
-To remove setup, use `receipt.json` and the backups beside it. Preview each change first. Remove only the marked policy block, the Skill Guard hook entries and the files listed as created. Keep anything the user changed afterwards.
+To remove setup, use the newest `receipt.json`. Its `created_files` covers earlier setups too, and `previous_receipt` leads back to the original backups. Preview each change first. Remove only the marked policy block, the Skill Guard hook entries and the files listed as created. Keep anything the user changed afterwards.

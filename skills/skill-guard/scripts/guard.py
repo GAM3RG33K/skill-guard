@@ -12,6 +12,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from guardcore.artifacts import Refused, acquire, canonical
+from guardcore import release
 from guardcore.store import Registry, open_state
 from guardcore.targets import ROOTS
 
@@ -40,6 +41,7 @@ def parser():
             child.add_argument("--digest", required=True)
     log = commands.add_parser("history", help="List local audit events")
     log.add_argument("--id")
+    commands.add_parser("update-check", help="Compare this copy with the public release list")
     commands.add_parser("verify", help="Verify managed installations against receipts")
     inventory = commands.add_parser(
         "inventory", help="Observe existing skills without trusting them"
@@ -85,6 +87,8 @@ def dispatch(args, reg, acquired):
 
 
 def run(args):
+    if args.action == "update-check":
+        return release.check()  # Needs no local state and changes nothing.
     acquired = None
     if args.action == "stage":
         if bool(args.agent) != bool(args.project or args.user_scope):
